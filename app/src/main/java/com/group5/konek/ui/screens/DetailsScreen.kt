@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group5.konek.domain.NetworkSnapshot
 import com.group5.konek.domain.ProbeMetrics
+import com.group5.konek.ui.components.KonekStaggeredItem
+import com.group5.konek.ui.components.konekPressScale
 import com.group5.konek.ui.theme.KonekActiveNavOrange
 import com.group5.konek.ui.theme.KonekBackground
 import com.group5.konek.ui.theme.KonekBorder
@@ -131,12 +133,13 @@ fun DetailsScreen(
         }
 
         // Card 1: Wi-Fi
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = KonekSurface,
-            border = BorderStroke(1.dp, KonekBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        KonekStaggeredItem(index = 0) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = KonekSurface,
+                border = BorderStroke(1.dp, KonekBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -192,14 +195,16 @@ fun DetailsScreen(
                 )
             }
         }
+        }
 
         // Card 2: Mobile data
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = KonekSurface,
-            border = BorderStroke(1.dp, KonekBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        KonekStaggeredItem(index = 1) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = KonekSurface,
+                border = BorderStroke(1.dp, KonekBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -229,14 +234,16 @@ fun DetailsScreen(
                 )
             }
         }
+        }
 
         // Card 3: Quality from the last check
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = KonekSurface,
-            border = BorderStroke(1.dp, KonekBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        KonekStaggeredItem(index = 2) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = KonekSurface,
+                border = BorderStroke(1.dp, KonekBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -317,7 +324,8 @@ fun DetailsScreen(
                                     containerColor = KonekPrimaryOrange,
                                     contentColor = KonekNavy
                                 ),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.konekPressScale(0.95f)
                             ) {
                                 Text(
                                     text = "Run a check",
@@ -333,14 +341,16 @@ fun DetailsScreen(
                 }
             }
         }
+        }
 
         // Card 4: IP address + Switch Log link
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = KonekSurface,
-            border = BorderStroke(1.dp, KonekBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        KonekStaggeredItem(index = 3) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = KonekSurface,
+                border = BorderStroke(1.dp, KonekBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -404,14 +414,16 @@ fun DetailsScreen(
                 }
             }
         }
+        }
 
         // Card 5: MyDyson-inspired App & Data utility settings card
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = KonekSurface,
-            border = BorderStroke(1.dp, KonekBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        KonekStaggeredItem(index = 4) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = KonekSurface,
+                border = BorderStroke(1.dp, KonekBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -478,6 +490,7 @@ fun DetailsScreen(
                     }
                 )
             }
+        }
         }
 
         Text(
@@ -743,7 +756,8 @@ private fun DetailRowWithOptionalPermission(
                     onClick = onGrantClick,
                     shape = RoundedCornerShape(10.dp),
                     color = KonekSoftWarmChip,
-                    border = BorderStroke(1.dp, KonekPrimaryOrange)
+                    border = BorderStroke(1.dp, KonekPrimaryOrange),
+                    modifier = Modifier.konekPressScale(0.95f)
                 ) {
                     Text(
                         text = "Grant permission",

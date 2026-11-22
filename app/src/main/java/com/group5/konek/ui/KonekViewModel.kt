@@ -11,6 +11,7 @@ import com.group5.konek.domain.ConnectionGrade
 import com.group5.konek.domain.HotColdState
 import com.group5.konek.domain.HotColdTracker
 import com.group5.konek.domain.NetworkSnapshot
+import com.group5.konek.domain.OfflineReason
 import com.group5.konek.domain.ProbeMetrics
 import com.group5.konek.domain.RoomNetworkAdvice
 import com.group5.konek.domain.SavedSpotEntity
@@ -45,7 +46,7 @@ sealed interface CheckState {
     ) : CheckState
     data class Result(val evaluation: CheckEvaluation) : CheckState
     data class NoInternet(val transport: String) : CheckState
-    data object NoConnection : CheckState
+    data class NoConnection(val reason: OfflineReason) : CheckState
     data class Switched(
         val fromNet: String,
         val toNet: String,
@@ -274,12 +275,21 @@ class KonekViewModel(application: Application) : AndroidViewModel(application) {
         val snapshot = switchMonitor.refreshSnapshot()
         _currentSnapshot.value = snapshot
 
-        if (!snapshot.isConnected) {
+        val isDisconnected = snapshot.offlineReason == OfflineReason.AIRPLANE_MODE ||
+            snapshot.offlineReason == OfflineReason.RADIOS_OFF ||
+            snapshot.offlineReason == OfflineReason.NO_SIGNAL ||
+            !snapshot.isConnected
+        if (isDisconnected) {
             openSaveOnNextResult = false
-            _checkState.value = CheckState.NoConnection
+            val resolvedReason = if (snapshot.offlineReason == OfflineReason.NONE) {
+                OfflineReason.NO_SIGNAL
+            } else {
+                snapshot.offlineReason
+            }
+            _checkState.value = CheckState.NoConnection(resolvedReason)
             return
         }
-        if (!snapshot.hasInternet) {
+        if (snapshot.offlineReason == OfflineReason.CAPTIVE_OR_NO_INTERNET || !snapshot.hasInternet) {
             openSaveOnNextResult = false
             _checkState.value = CheckState.NoInternet(snapshot.transport)
             return
@@ -337,8 +347,17 @@ class KonekViewModel(application: Application) : AndroidViewModel(application) {
                     openSaveOnNextResult = false
                     val snap = switchMonitor.refreshSnapshot()
                     _currentSnapshot.value = snap
-                    _checkState.value = if (!snap.isConnected) {
-                        CheckState.NoConnection
+                    val disconnected = snap.offlineReason == OfflineReason.AIRPLANE_MODE ||
+                        snap.offlineReason == OfflineReason.RADIOS_OFF ||
+                        snap.offlineReason == OfflineReason.NO_SIGNAL ||
+                        !snap.isConnected
+                    _checkState.value = if (disconnected) {
+                        val reason = if (snap.offlineReason == OfflineReason.NONE) {
+                            OfflineReason.NO_SIGNAL
+                        } else {
+                            snap.offlineReason
+                        }
+                        CheckState.NoConnection(reason)
                     } else {
                         CheckState.NoInternet(snap.transport)
                     }

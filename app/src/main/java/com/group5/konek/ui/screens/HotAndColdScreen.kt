@@ -53,8 +53,10 @@ import androidx.compose.ui.unit.sp
 import com.group5.konek.domain.HotColdState
 import com.group5.konek.domain.SignalTrend
 import com.group5.konek.domain.ThermalLevel
+import com.group5.konek.ui.components.KonekEaseOut
 import com.group5.konek.ui.components.KoniAvatar
 import com.group5.konek.ui.components.KoniMood
+import com.group5.konek.ui.components.konekPressScale
 import com.group5.konek.ui.theme.KonekBorder
 import com.group5.konek.ui.theme.KonekFairAmber
 import com.group5.konek.ui.theme.KonekFairPillBg
@@ -110,7 +112,7 @@ fun HotAndColdScreen(
     }
     val animatedBg by animateColorAsState(
         targetValue = targetBg,
-        animationSpec = tween(durationMillis = 450),
+        animationSpec = tween(durationMillis = 420, easing = KonekEaseOut),
         label = "hotColdBackground"
     )
 
@@ -135,7 +137,8 @@ fun HotAndColdScreen(
                 },
                 shape = RoundedCornerShape(22.dp),
                 color = KonekSurface,
-                border = BorderStroke(1.dp, KonekBorder)
+                border = BorderStroke(1.dp, KonekBorder),
+                modifier = Modifier.konekPressScale(0.94f)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -229,7 +232,7 @@ fun HotAndColdScreen(
 
             if (!hasActiveSignal) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = KonekSurface,
                     border = BorderStroke(1.dp, KonekBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -268,7 +271,7 @@ fun HotAndColdScreen(
             } else {
                 // 10-segment thermal signal card with live Signal Trend Pill
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = KonekSurface,
                     border = BorderStroke(1.dp, KonekBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -371,7 +374,9 @@ fun HotAndColdScreen(
                             containerColor = KonekSurface.copy(alpha = 0.85f),
                             contentColor = KonekNavy
                         ),
-                        modifier = Modifier.height(44.dp)
+                        modifier = Modifier
+                            .height(44.dp)
+                            .konekPressScale(0.95f)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Speed,
@@ -437,6 +442,7 @@ fun HotAndColdScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .konekPressScale(0.96f)
                         ) {
                             Text(
                                 text = "Check and save",
@@ -458,6 +464,7 @@ fun HotAndColdScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .konekPressScale(0.96f)
                         ) {
                             Text(
                                 text = "Keep looking",

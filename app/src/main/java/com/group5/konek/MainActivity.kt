@@ -7,6 +7,15 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +31,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.rounded.SignalCellularAlt
@@ -44,8 +54,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,15 +70,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.group5.konek.ui.CheckState
 import com.group5.konek.ui.KonekViewModel
+import com.group5.konek.ui.components.KonekEaseOut
+import com.group5.konek.ui.components.isReducedMotionEnabled
+import com.group5.konek.ui.components.konekPressScale
 import com.group5.konek.ui.screens.CheckScreen
 import com.group5.konek.ui.screens.DetailsScreen
 import com.group5.konek.ui.screens.HotAndColdScreen
+import com.group5.konek.ui.screens.LaunchSplashScreen
 import com.group5.konek.ui.screens.MySpotsScreen
 import com.group5.konek.ui.screens.OnboardingScreen
 import com.group5.konek.ui.screens.SwitchLogScreen
 import com.group5.konek.ui.theme.KonekActiveNavOrange
 import com.group5.konek.ui.theme.KonekBackground
 import com.group5.konek.ui.theme.KonekBorder
+import com.group5.konek.ui.theme.KonekCircleWarmBg
 import com.group5.konek.ui.theme.KonekSurface
 import com.group5.konek.ui.theme.KonekTextMuted
 import com.group5.konek.ui.theme.KonekTheme
@@ -76,9 +94,23 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
     DETAILS("Details", Icons.Rounded.SignalCellularAlt)
 }
 
+private enum class RootStage {
+    SPLASH,
+    ONBOARDING,
+    HOT_AND_COLD,
+    MAIN
+}
+
+private enum class MainDestination {
+    CHECK,
+    MY_SPOTS,
+    DETAILS,
+    SWITCH_LOG
+}
+
 /**
- * Single-activity Compose entry point hosting Konek's Onboarding, Check FSM, My Spots,
- * Connection Details, Switch Log, and zero-data Hot and Cold mode.
+ * Single-activity Compose entry point hosting Konek's Launch Splash, Onboarding, Check FSM,
+ * My Spots, Connection Details, Switch Log, and zero-data Hot and Cold mode.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,6 +137,9 @@ class MainActivity : ComponentActivity() {
 fun KonekApp(
     viewModel: KonekViewModel = viewModel()
 ) {
+    val context = LocalContext.current
+    val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
+
     val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
     val checkState by viewModel.checkState.collectAsStateWithLifecycle()
     val selectedActivity by viewModel.selectedActivity.collectAsStateWithLifecycle()
@@ -127,6 +162,7 @@ fun KonekApp(
     val hotColdState by viewModel.hotColdState.collectAsStateWithLifecycle()
     val showHotColdSavePrompt by viewModel.showHotColdSavePrompt.collectAsStateWithLifecycle()
 
+    var showLaunchSplash by rememberSaveable { mutableStateOf(true) }
     var currentTab by rememberSaveable { mutableStateOf(MainTab.CHECK) }
     var isSwitchLogOpen by rememberSaveable { mutableStateOf(false) }
     var isHotColdOpen by rememberSaveable { mutableStateOf(false) }
@@ -165,141 +201,203 @@ fun KonekApp(
         isHotColdOpen = false
     }
 
-    if (!onboardingCompleted) {
-        OnboardingScreen(
-            onFinishOnboarding = { viewModel.completeOnboarding() },
-            modifier = Modifier.fillMaxSize()
-        )
-        return
+    val rootStage = when {
+        showLaunchSplash -> RootStage.SPLASH
+        !onboardingCompleted -> RootStage.ONBOARDING
+        isHotColdOpen -> RootStage.HOT_AND_COLD
+        else -> RootStage.MAIN
     }
 
-    if (isHotColdOpen) {
-        BackHandler { closeHotAndCold() }
-        val sourceLabel = when {
-            snapshot.isMobileInUse -> "Mobile signal"
-            else -> "Wi-Fi signal"
-        }
-        HotAndColdScreen(
-            hotColdState = hotColdState,
-            hasActiveSignal = snapshot.activeSignalDbm != null,
-            signalSourceLabel = sourceLabel,
-            showSavePrompt = showHotColdSavePrompt,
-            onCheckAndSave = {
-                closeHotAndCold()
-                isSwitchLogOpen = false
-                currentTab = MainTab.CHECK
-                viewModel.startCheck(autoOpenSaveAfterCheck = true)
-            },
-            onKeepLooking = { viewModel.dismissHotColdSavePrompt() },
-            onStop = closeHotAndCold,
-            modifier = Modifier.fillMaxSize()
-        )
-        return
-    }
-
-    BackHandler(enabled = isSwitchLogOpen || (currentTab == MainTab.CHECK && checkState !is CheckState.Idle)) {
-        when {
-            isSwitchLogOpen -> isSwitchLogOpen = false
-            currentTab == MainTab.CHECK && checkState is CheckState.Checking -> viewModel.cancelCheck()
-            currentTab == MainTab.CHECK && checkState !is CheckState.Idle -> viewModel.resetCheckToIdle()
-        }
-    }
-
-    Scaffold(
-        containerColor = KonekBackground,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = {
-            KonekBottomBar(
-                selectedTab = if (isSwitchLogOpen) MainTab.DETAILS else currentTab,
-                onSelectTab = { tab ->
-                    isSwitchLogOpen = false
-                    currentTab = tab
-                }
-            )
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(innerPadding)
-        ) {
-            if (isSwitchLogOpen) {
-                SwitchLogScreen(
-                    logs = switchLogs,
-                    onBack = { isSwitchLogOpen = false }
-                )
+    AnimatedContent(
+        targetState = rootStage,
+        transitionSpec = {
+            if (reducedMotion) {
+                fadeIn(tween(140)) togetherWith fadeOut(tween(100))
             } else {
-                when (currentTab) {
-                    MainTab.CHECK -> {
-                        CheckScreen(
-                            checkState = checkState,
-                            snapshot = snapshot,
-                            selectedActivity = selectedActivity,
-                            isSaveSheetVisible = isSaveSheetVisible,
-                            existingBuildings = buildingsWithCounts.map { it.first },
-                            defaultBuilding = activeBuilding,
-                            onSelectActivity = { viewModel.selectActivity(it) },
-                            onStartCheck = { viewModel.startCheck() },
-                            onCancelCheck = { viewModel.cancelCheck() },
-                            onBackToIdle = { viewModel.resetCheckToIdle() },
-                            onOpenSaveSheet = { viewModel.openSaveSheet() },
-                            onDismissSaveSheet = { viewModel.dismissSaveSheet() },
-                            onSaveSpot = { building, spotName ->
-                                viewModel.saveCurrentSpot(building, spotName)
-                                currentTab = MainTab.MY_SPOTS
-                            },
-                            onOpenHotAndCold = openHotAndCold,
-                            onOpenDetails = {
+                (fadeIn(tween(220, easing = KonekEaseOut)) +
+                    scaleIn(
+                        initialScale = 0.98f,
+                        animationSpec = tween(220, easing = KonekEaseOut)
+                    )) togetherWith
+                    (fadeOut(tween(180)) +
+                        scaleOut(
+                            targetScale = 1.03f,
+                            animationSpec = tween(180)
+                        ))
+            }
+        },
+        label = "rootStageTransition"
+    ) { stage ->
+        when (stage) {
+            RootStage.SPLASH -> {
+                LaunchSplashScreen(
+                    isConnectionReady = true,
+                    onSplashComplete = {
+                        viewModel.refreshLiveSnapshot()
+                        showLaunchSplash = false
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            RootStage.ONBOARDING -> {
+                OnboardingScreen(
+                    onFinishOnboarding = { viewModel.completeOnboarding() },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            RootStage.HOT_AND_COLD -> {
+                BackHandler { closeHotAndCold() }
+                val sourceLabel = when {
+                    snapshot.isMobileInUse -> "Mobile signal"
+                    else -> "Wi-Fi signal"
+                }
+                HotAndColdScreen(
+                    hotColdState = hotColdState,
+                    hasActiveSignal = snapshot.activeSignalDbm != null,
+                    signalSourceLabel = sourceLabel,
+                    showSavePrompt = showHotColdSavePrompt,
+                    onCheckAndSave = {
+                        closeHotAndCold()
+                        isSwitchLogOpen = false
+                        currentTab = MainTab.CHECK
+                        viewModel.startCheck(autoOpenSaveAfterCheck = true)
+                    },
+                    onKeepLooking = { viewModel.dismissHotColdSavePrompt() },
+                    onStop = closeHotAndCold,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            RootStage.MAIN -> {
+                BackHandler(
+                    enabled = isSwitchLogOpen ||
+                        (currentTab == MainTab.CHECK && checkState !is CheckState.Idle)
+                ) {
+                    when {
+                        isSwitchLogOpen -> isSwitchLogOpen = false
+                        currentTab == MainTab.CHECK && checkState is CheckState.Checking ->
+                            viewModel.cancelCheck()
+                        currentTab == MainTab.CHECK && checkState !is CheckState.Idle ->
+                            viewModel.resetCheckToIdle()
+                    }
+                }
+
+                val destination = when {
+                    isSwitchLogOpen -> MainDestination.SWITCH_LOG
+                    currentTab == MainTab.CHECK -> MainDestination.CHECK
+                    currentTab == MainTab.MY_SPOTS -> MainDestination.MY_SPOTS
+                    else -> MainDestination.DETAILS
+                }
+
+                Scaffold(
+                    containerColor = KonekBackground,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                    bottomBar = {
+                        KonekBottomBar(
+                            selectedTab = if (isSwitchLogOpen) MainTab.DETAILS else currentTab,
+                            onSelectTab = { tab ->
                                 isSwitchLogOpen = false
-                                currentTab = MainTab.DETAILS
-                            },
-                            onViewSwitchLog = {
-                                currentTab = MainTab.DETAILS
-                                isSwitchLogOpen = true
+                                currentTab = tab
                             }
                         )
                     }
-
-                    MainTab.MY_SPOTS -> {
-                        MySpotsScreen(
-                            buildingsWithCounts = buildingsWithCounts,
-                            selectedBuilding = activeBuilding,
-                            selectedActivity = rankingActivity,
-                            rankedSpots = rankedSpots,
-                            roomAdviceList = roomAdviceList,
-                            onSelectBuilding = { viewModel.selectBuilding(it) },
-                            onSelectActivity = { viewModel.selectRankingActivity(it) },
-                            onOpenHotAndCold = openHotAndCold,
-                            onRunCheck = {
-                                isSwitchLogOpen = false
-                                currentTab = MainTab.CHECK
-                                viewModel.startCheck()
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .padding(innerPadding)
+                    ) {
+                        AnimatedContent(
+                            targetState = destination,
+                            transitionSpec = {
+                                fadeIn(tween(160, easing = KonekEaseOut)) togetherWith
+                                    fadeOut(tween(110))
                             },
-                            onDeleteSpot = { viewModel.deleteSpot(it) }
-                        )
-                    }
+                            label = "mainTabTransition"
+                        ) { activeDest ->
+                            when (activeDest) {
+                                MainDestination.SWITCH_LOG -> {
+                                    SwitchLogScreen(
+                                        logs = switchLogs,
+                                        onBack = { isSwitchLogOpen = false }
+                                    )
+                                }
 
-                    MainTab.DETAILS -> {
-                        DetailsScreen(
-                            snapshot = snapshot,
-                            hasLocationPermission = hasLocationPermission,
-                            hasPhonePermission = hasPhonePermission,
-                            lastMetrics = lastMetrics,
-                            lastCheckLabel = lastCheckLabel,
-                            todaySwitchCount = todaySwitchCount,
-                            onPermissionsUpdated = { viewModel.refreshLiveSnapshot() },
-                            onRunCheck = {
-                                isSwitchLogOpen = false
-                                currentTab = MainTab.CHECK
-                                viewModel.startCheck()
-                            },
-                            onOpenSwitchLog = { isSwitchLogOpen = true },
-                            onReplayOnboarding = { viewModel.replayOnboarding() },
-                            onClearAllSpots = { viewModel.clearAllSpots() },
-                            onClearAllSwitchLogs = { viewModel.clearAllSwitchLogs() }
-                        )
+                                MainDestination.CHECK -> {
+                                    CheckScreen(
+                                        checkState = checkState,
+                                        snapshot = snapshot,
+                                        selectedActivity = selectedActivity,
+                                        isSaveSheetVisible = isSaveSheetVisible,
+                                        existingBuildings = buildingsWithCounts.map { it.first },
+                                        defaultBuilding = activeBuilding,
+                                        onSelectActivity = { viewModel.selectActivity(it) },
+                                        onStartCheck = { viewModel.startCheck() },
+                                        onCancelCheck = { viewModel.cancelCheck() },
+                                        onBackToIdle = { viewModel.resetCheckToIdle() },
+                                        onOpenSaveSheet = { viewModel.openSaveSheet() },
+                                        onDismissSaveSheet = { viewModel.dismissSaveSheet() },
+                                        onSaveSpot = { building, spotName ->
+                                            viewModel.saveCurrentSpot(building, spotName)
+                                            currentTab = MainTab.MY_SPOTS
+                                        },
+                                        onOpenHotAndCold = openHotAndCold,
+                                        onOpenDetails = {
+                                            isSwitchLogOpen = false
+                                            currentTab = MainTab.DETAILS
+                                        },
+                                        onViewSwitchLog = {
+                                            currentTab = MainTab.DETAILS
+                                            isSwitchLogOpen = true
+                                        }
+                                    )
+                                }
+
+                                MainDestination.MY_SPOTS -> {
+                                    MySpotsScreen(
+                                        buildingsWithCounts = buildingsWithCounts,
+                                        selectedBuilding = activeBuilding,
+                                        selectedActivity = rankingActivity,
+                                        rankedSpots = rankedSpots,
+                                        roomAdviceList = roomAdviceList,
+                                        onSelectBuilding = { viewModel.selectBuilding(it) },
+                                        onSelectActivity = { viewModel.selectRankingActivity(it) },
+                                        onOpenHotAndCold = openHotAndCold,
+                                        onRunCheck = {
+                                            isSwitchLogOpen = false
+                                            currentTab = MainTab.CHECK
+                                            viewModel.startCheck()
+                                        },
+                                        onDeleteSpot = { viewModel.deleteSpot(it) }
+                                    )
+                                }
+
+                                MainDestination.DETAILS -> {
+                                    DetailsScreen(
+                                        snapshot = snapshot,
+                                        hasLocationPermission = hasLocationPermission,
+                                        hasPhonePermission = hasPhonePermission,
+                                        lastMetrics = lastMetrics,
+                                        lastCheckLabel = lastCheckLabel,
+                                        todaySwitchCount = todaySwitchCount,
+                                        onPermissionsUpdated = { viewModel.refreshLiveSnapshot() },
+                                        onRunCheck = {
+                                            isSwitchLogOpen = false
+                                            currentTab = MainTab.CHECK
+                                            viewModel.startCheck()
+                                        },
+                                        onOpenSwitchLog = { isSwitchLogOpen = true },
+                                        onReplayOnboarding = { viewModel.replayOnboarding() },
+                                        onClearAllSpots = { viewModel.clearAllSpots() },
+                                        onClearAllSwitchLogs = { viewModel.clearAllSwitchLogs() }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -322,18 +420,31 @@ private fun KonekBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp),
+                    .height(66.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MainTab.entries.forEach { tab ->
                     val isSelected = tab == selectedTab
-                    val tint = if (isSelected) KonekActiveNavOrange else KonekTextMuted
+                    val tint by animateColorAsState(
+                        targetValue = if (isSelected) KonekActiveNavOrange else KonekTextMuted,
+                        animationSpec = tween(durationMillis = 160, easing = KonekEaseOut),
+                        label = "navTint_${tab.name}"
+                    )
+                    val pillBg by animateColorAsState(
+                        targetValue = if (isSelected) KonekCircleWarmBg else Color.Transparent,
+                        animationSpec = tween(durationMillis = 160, easing = KonekEaseOut),
+                        label = "navPill_${tab.name}"
+                    )
                     val interactionSource = remember { MutableInteractionSource() }
 
                     Column(
                         modifier = Modifier
                             .weight(1f)
+                            .konekPressScale(
+                                pressedScale = 0.94f,
+                                interactionSource = interactionSource
+                            )
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null
@@ -343,21 +454,29 @@ private fun KonekBottomBar(
                                 }
                                 onSelectTab(tab)
                             }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = tint,
-                            modifier = Modifier.size(23.dp)
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(pillBg)
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = tint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = tab.label,
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = tint
                             )

@@ -66,8 +66,10 @@ import com.group5.konek.domain.ConnectionGrade
 import com.group5.konek.domain.RoomNetworkAdvice
 import com.group5.konek.domain.SavedSpotEntity
 import com.group5.konek.domain.formatRelativeTimestamp
+import com.group5.konek.ui.components.KonekStaggeredItem
 import com.group5.konek.ui.components.KoniAvatar
 import com.group5.konek.ui.components.KoniMood
+import com.group5.konek.ui.components.konekPressScale
 import com.group5.konek.ui.theme.KonekActiveNavOrange
 import com.group5.konek.ui.theme.KonekBackground
 import com.group5.konek.ui.theme.KonekBorder
@@ -139,7 +141,8 @@ fun MySpotsScreen(
                 },
                 shape = RoundedCornerShape(24.dp),
                 color = KonekSurface,
-                border = BorderStroke(1.dp, KonekBorder)
+                border = BorderStroke(1.dp, KonekBorder),
+                modifier = Modifier.konekPressScale(0.95f)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
@@ -218,6 +221,7 @@ fun MySpotsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
+                                .konekPressScale(0.96f)
                         ) {
                             Text(
                                 text = "Run a check",
@@ -243,6 +247,7 @@ fun MySpotsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
+                                .konekPressScale(0.96f)
                         ) {
                             Text(
                                 text = "Try Hot & Cold",
@@ -274,7 +279,8 @@ fun MySpotsScreen(
                         },
                         shape = RoundedCornerShape(24.dp),
                         color = if (isSelected) KonekNavy else KonekSurface,
-                        border = if (isSelected) null else BorderStroke(1.dp, KonekBorder)
+                        border = if (isSelected) null else BorderStroke(1.dp, KonekBorder),
+                        modifier = Modifier.konekPressScale(0.95f)
                     ) {
                         Text(
                             text = "$building ($count)",
@@ -349,23 +355,27 @@ fun MySpotsScreen(
                 ) { index, spot ->
                     val rank = index + 1
                     val grade = spot.gradeFor(selectedActivity)
-                    RankedSpotCard(
-                        rank = rank,
-                        spot = spot,
-                        grade = grade,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            spotPendingInspect = spot
-                        }
-                    )
+                    KonekStaggeredItem(index = index) {
+                        RankedSpotCard(
+                            rank = rank,
+                            spot = spot,
+                            grade = grade,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                spotPendingInspect = spot
+                            }
+                        )
+                    }
                 }
 
                 if (roomAdviceList.isNotEmpty()) {
                     itemsIndexed(
                         items = roomAdviceList,
                         key = { _, advice -> "advice_${advice.roomName}" }
-                    ) { _, advice ->
-                        RoomAdviceCard(advice = advice)
+                    ) { idx, advice ->
+                        KonekStaggeredItem(index = rankedSpots.size + idx) {
+                            RoomAdviceCard(advice = advice)
+                        }
                     }
                 }
             }
@@ -546,13 +556,15 @@ private fun RankedSpotCard(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = KonekSurface,
         border = BorderStroke(
             width = if (isBest) 1.5.dp else 1.dp,
             color = if (isBest) KonekPrimaryOrange else KonekBorder
         ),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .konekPressScale(0.98f)
     ) {
         Row(
             modifier = Modifier
@@ -682,7 +694,7 @@ private fun BeliScoreRingBadge(
 @Composable
 private fun RoomAdviceCard(advice: RoomNetworkAdvice) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = KonekSurface,
         border = BorderStroke(1.dp, KonekBorder),
         modifier = Modifier.fillMaxWidth()

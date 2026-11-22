@@ -1,6 +1,8 @@
 package com.group5.konek.ui.screens
 
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -13,6 +15,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -39,10 +43,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.SignalCellularOff
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.UploadFile
@@ -91,10 +97,15 @@ import com.group5.konek.domain.CheckEvaluation
 import com.group5.konek.domain.ConnectionGrade
 import com.group5.konek.domain.HotColdTracker
 import com.group5.konek.domain.NetworkSnapshot
+import com.group5.konek.domain.OfflineReason
 import com.group5.konek.ui.CheckState
+import com.group5.konek.ui.components.KonekEaseOut
+import com.group5.konek.ui.components.KonekStaggeredItem
 import com.group5.konek.ui.components.KoniAvatar
 import com.group5.konek.ui.components.KoniMiniBadge
 import com.group5.konek.ui.components.KoniMood
+import com.group5.konek.ui.components.isReducedMotionEnabled
+import com.group5.konek.ui.components.konekPressScale
 import com.group5.konek.ui.theme.KonekActiveNavOrange
 import com.group5.konek.ui.theme.KonekBackground
 import com.group5.konek.ui.theme.KonekBorder
@@ -119,9 +130,10 @@ import kotlin.math.abs
 
 /**
  * Primary Check screen rendering the complete finite state machine:
- * Idle (activity picker), Checking (5-dot probe + live RTT sparkline),
- * Result (animated arc gauge + 5 activities + tabular metrics),
- * NoInternet, NoConnection, Switched (vertical handoff), and Save Spot ModalBottomSheet.
+ * Idle (activity picker + proactive 4-case offline banner), Checking (5-dot probe + live RTT sparkline),
+ * Result (animated arc gauge + staggered 5 activities + tabular metrics),
+ * NoInternet (Wi-Fi vs Mobile data tips), NoConnection (Airplane mode / Radios off / No signal),
+ * Switched (vertical handoff), and Save Spot ModalBottomSheet.
  */
 @Composable
 fun CheckScreen(
@@ -143,6 +155,9 @@ fun CheckScreen(
     onViewSwitchLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
+
     val liveSignalLevel = remember(snapshot.activeSignalDbm) {
         snapshot.activeSignalDbm?.let { dbm ->
             val clamped = dbm.coerceIn(HotColdTracker.MIN_DBM, HotColdTracker.MAX_DBM)
@@ -158,7 +173,20 @@ fun CheckScreen(
         AnimatedContent(
             targetState = checkState,
             transitionSpec = {
-                fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(180))
+                if (reducedMotion) {
+                    fadeIn(tween(140)) togetherWith fadeOut(tween(100))
+                } else {
+                    (fadeIn(tween(220, easing = KonekEaseOut)) +
+                        scaleIn(
+                            initialScale = 0.96f,
+                            animationSpec = tween(220, easing = KonekEaseOut)
+                        )) togetherWith
+                        (fadeOut(tween(140)) +
+                            scaleOut(
+                                targetScale = 0.98f,
+                                animationSpec = tween(140)
+                            ))
+                }
             },
             contentKey = { state -> state::class },
             label = "checkStateTransition"
@@ -212,6 +240,7 @@ fun CheckScreen(
                 is CheckState.NoConnection -> {
                     CheckNoConnectionContent(
                         snapshot = snapshot,
+                        reason = targetState.reason,
                         onOpenDetails = onOpenDetails,
                         onCheckAgain = onStartCheck
                     )
@@ -255,10 +284,50 @@ fun CheckScreen(
 /** Returns the representative Material icon for each student [ActivityType]. */
 fun ActivityType.icon(): ImageVector = when (this) {
     ActivityType.MESSAGING -> Icons.Rounded.ChatBubbleOutline
-    ActivityType.ONLINE_QUIZ -> Icons.Rounded.Assignment
+    ActivityType.ONLINE_QUIZ -> Icons.AutoMirrored.Rounded.Assignment
     ActivityType.VIDEO_CALL -> Icons.Rounded.Videocam
     ActivityType.MOBILE_GAMES -> Icons.Rounded.SportsEsports
     ActivityType.SUBMIT_FILE -> Icons.Rounded.UploadFile
+}
+
+private fun openInternetConnectivityPanel(context: Context, preferWifiSettings: Boolean = false) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val panelIntent = Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { context.startActivity(panelIntent) }.isSuccess) return
+    }
+    val fallbackAction = if (preferWifiSettings) {
+        Settings.ACTION_WIFI_SETTINGS
+    } else {
+        Settings.ACTION_WIRELESS_SETTINGS
+    }
+    val fallbackIntent = Intent(fallbackAction).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(fallbackIntent) }
+        .onFailure {
+            val wifiIntent = Intent(Settings.ACTION_WIFI_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { context.startActivity(wifiIntent) }
+        }
+}
+
+private fun openAirplaneModeSettings(context: Context) {
+    val airplaneIntent = Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(airplaneIntent) }
+        .onFailure { openInternetConnectivityPanel(context) }
+}
+
+private fun openWifiSettings(context: Context) {
+    val wifiIntent = Intent(Settings.ACTION_WIFI_SETTINGS).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(wifiIntent) }
+        .onFailure { openInternetConnectivityPanel(context, preferWifiSettings = true) }
 }
 
 @Composable
@@ -298,7 +367,10 @@ private fun NetworkStatusPill(
 ) {
     val haptics = LocalHapticFeedback.current
     val icon = when {
-        !snapshot.isConnected || !snapshot.hasInternet -> Icons.Rounded.WifiOff
+        snapshot.offlineReason == OfflineReason.AIRPLANE_MODE -> Icons.Rounded.AirplanemodeActive
+        snapshot.offlineReason == OfflineReason.NO_SIGNAL -> Icons.Rounded.SignalCellularOff
+        !snapshot.isConnected || !snapshot.hasInternet ||
+            snapshot.offlineReason != OfflineReason.NONE -> Icons.Rounded.WifiOff
         snapshot.isMobileInUse -> Icons.Rounded.Smartphone
         else -> Icons.Rounded.Wifi
     }
@@ -312,7 +384,8 @@ private fun NetworkStatusPill(
         enabled = onClick != null,
         shape = RoundedCornerShape(22.dp),
         color = KonekSurface,
-        border = BorderStroke(1.dp, KonekBorder)
+        border = BorderStroke(1.dp, KonekBorder),
+        modifier = if (onClick != null) Modifier.konekPressScale(0.95f) else Modifier
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -347,14 +420,40 @@ private fun CheckIdleContent(
     onStartCheck: () -> Unit,
     onOpenDetails: () -> Unit
 ) {
+    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val greetingText = remember(snapshot.isConnected, snapshot.hasInternet, snapshot.transport) {
+    val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
+
+    val effectiveOfflineReason = remember(snapshot) {
         when {
-            !snapshot.isConnected -> "Walang connection ngayon."
-            !snapshot.hasInternet -> "Connected sa ${snapshot.transport}, walang internet."
-            else -> "Hi! Tara, check natin?"
+            snapshot.offlineReason != OfflineReason.NONE -> snapshot.offlineReason
+            !snapshot.isConnected -> OfflineReason.NO_SIGNAL
+            !snapshot.hasInternet -> OfflineReason.CAPTIVE_OR_NO_INTERNET
+            else -> OfflineReason.NONE
         }
     }
+    val isOnlineReady = effectiveOfflineReason == OfflineReason.NONE
+
+    val greetingText = remember(effectiveOfflineReason) {
+        when (effectiveOfflineReason) {
+            OfflineReason.AIRPLANE_MODE -> "Naka-Airplane Mode ka."
+            OfflineReason.RADIOS_OFF -> "Naka-off ang Wi-Fi at data."
+            OfflineReason.NO_SIGNAL -> "Walang signal dito ngayon."
+            OfflineReason.CAPTIVE_OR_NO_INTERNET -> "Connected, pero walang internet."
+            OfflineReason.NONE -> "Hi! Tara, check natin?"
+        }
+    }
+
+    val auraTransition = rememberInfiniteTransition(label = "checkButtonAura")
+    val auraPulse by auraTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = KonekEaseOut),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "auraPulse"
+    )
 
     Column(
         modifier = Modifier
@@ -368,7 +467,7 @@ private fun CheckIdleContent(
             onOpenDetails = onOpenDetails
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         // Adaptive Taglish speech bubble pill
         Surface(
@@ -390,10 +489,37 @@ private fun CheckIdleContent(
         Spacer(modifier = Modifier.height(10.dp))
 
         KoniAvatar(
-            mood = KoniMood.WAVE,
-            size = 180.dp,
-            signalLevel = signalLevel
+            mood = if (isOnlineReady) KoniMood.WAVE else KoniMood.NO_INTERNET,
+            size = 178.dp,
+            signalLevel = if (isOnlineReady) signalLevel else 0f
         )
+
+        // Proactive compact inline offline status card with direct action button
+        AnimatedVisibility(visible = !isOnlineReady) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                InlineOfflineStatusCard(
+                    reason = effectiveOfflineReason,
+                    isWifiInUse = snapshot.isWifiInUse,
+                    onActionClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        when (effectiveOfflineReason) {
+                            OfflineReason.AIRPLANE_MODE -> openAirplaneModeSettings(context)
+                            OfflineReason.RADIOS_OFF -> openInternetConnectivityPanel(context)
+                            OfflineReason.NO_SIGNAL -> openInternetConnectivityPanel(context)
+                            OfflineReason.CAPTIVE_OR_NO_INTERNET -> {
+                                if (snapshot.isWifiInUse) {
+                                    openWifiSettings(context)
+                                } else {
+                                    openInternetConnectivityPanel(context)
+                                }
+                            }
+                            OfflineReason.NONE -> Unit
+                        }
+                    }
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -423,7 +549,8 @@ private fun CheckIdleContent(
                     },
                     shape = RoundedCornerShape(24.dp),
                     color = if (isSelected) KonekNavy else KonekSurface,
-                    border = if (isSelected) null else BorderStroke(1.dp, KonekBorder)
+                    border = if (isSelected) null else BorderStroke(1.dp, KonekBorder),
+                    modifier = Modifier.konekPressScale(0.95f)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -449,54 +576,73 @@ private fun CheckIdleContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
-        // Large circular orange Check button
-        Surface(
-            onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onStartCheck()
-            },
-            shape = CircleShape,
-            color = KonekPrimaryOrange,
-            modifier = Modifier
-                .size(166.dp)
-                .shadow(
-                    elevation = 10.dp,
-                    shape = CircleShape,
-                    ambientColor = KonekPrimaryOrange.copy(alpha = 0.35f),
-                    spotColor = KonekPrimaryOrange.copy(alpha = 0.35f)
-                )
+        // Large circular orange Check CTA button with living outer aura ring when online & ready
+        Box(
+            modifier = Modifier.size(196.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = "Check",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = 27.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = KonekNavy
+            if (isOnlineReady && !reducedMotion) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val baseRadius = 83.dp.toPx()
+                    val expandedRadius = baseRadius + (15.dp.toPx() * auraPulse)
+                    val ringAlpha = (1f - auraPulse) * 0.28f
+                    drawCircle(
+                        color = KonekPrimaryOrange.copy(alpha = ringAlpha),
+                        radius = expandedRadius,
+                        style = Stroke(width = 2.dp.toPx())
                     )
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = selectedActivity.buttonSubtext,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = KonekNavy
-                    ),
-                    textAlign = TextAlign.Center
-                )
+                }
+            }
+
+            Surface(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onStartCheck()
+                },
+                shape = CircleShape,
+                color = KonekPrimaryOrange,
+                modifier = Modifier
+                    .size(166.dp)
+                    .konekPressScale(0.93f)
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = CircleShape,
+                        ambientColor = KonekPrimaryOrange.copy(alpha = 0.35f),
+                        spotColor = KonekPrimaryOrange.copy(alpha = 0.35f)
+                    )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "Check",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = 27.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = KonekNavy
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = selectedActivity.buttonSubtext,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = KonekNavy
+                        ),
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Text(
             text = "About 5 seconds, uses less than 20 KB",
@@ -510,6 +656,115 @@ private fun CheckIdleContent(
         Spacer(modifier = Modifier.height(12.dp))
     }
 }
+
+@Composable
+private fun InlineOfflineStatusCard(
+    reason: OfflineReason,
+    isWifiInUse: Boolean,
+    onActionClick: () -> Unit
+) {
+    val (title, subtitle, buttonLabel, icon) = when (reason) {
+        OfflineReason.AIRPLANE_MODE -> Quadruple(
+            "Airplane mode is on",
+            "Turn it off to reconnect Wi-Fi or mobile data.",
+            "Airplane mode settings",
+            Icons.Rounded.AirplanemodeActive
+        )
+        OfflineReason.RADIOS_OFF -> Quadruple(
+            "Wi-Fi and mobile data are off",
+            "Switch one on to check your connection.",
+            "Open Internet panel",
+            Icons.Rounded.WifiOff
+        )
+        OfflineReason.NO_SIGNAL -> Quadruple(
+            "No router or cell tower in range",
+            "Move closer to signal or switch networks.",
+            "Open Internet panel",
+            Icons.Rounded.SignalCellularOff
+        )
+        OfflineReason.CAPTIVE_OR_NO_INTERNET -> Quadruple(
+            "No internet access",
+            if (isWifiInUse) "This Wi-Fi may need a login page." else "Check your mobile data promo or switch to Wi-Fi.",
+            if (isWifiInUse) "Wi-Fi settings" else "Open Internet panel",
+            Icons.Rounded.WifiOff
+        )
+        OfflineReason.NONE -> return
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = KonekSurface,
+        border = BorderStroke(1.dp, KonekBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(KonekPoorPillBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = KonekPoorCoral,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = KonekNavy
+                        )
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 12.5.sp,
+                            color = KonekTextMuted
+                        )
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onActionClick,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, KonekPrimaryOrange),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = KonekSoftWarmChip,
+                    contentColor = KonekActiveNavOrange
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .konekPressScale(0.97f)
+            ) {
+                Text(
+                    text = buttonLabel,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = KonekActiveNavOrange
+                    )
+                )
+            }
+        }
+    }
+}
+
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 private fun CheckProgressContent(
@@ -606,7 +861,6 @@ private fun CheckProgressContent(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // Starlink-inspired live mini RTT bar sparkline
         LiveRttSparklineCard(
             completedRequests = completedRequests,
             lastRttMs = lastRttMs,
@@ -657,6 +911,7 @@ private fun CheckProgressContent(
             modifier = Modifier
                 .width(180.dp)
                 .height(50.dp)
+                .konekPressScale(0.95f)
         ) {
             Text(
                 text = "Cancel",
@@ -676,7 +931,7 @@ private fun LiveRttSparklineCard(
     rttHistory: List<Int>
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = KonekSurface,
         border = BorderStroke(1.dp, KonekBorder),
         modifier = Modifier.fillMaxWidth()
@@ -715,7 +970,6 @@ private fun LiveRttSparklineCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 10-bar mini RTT sparkline
             val maxRtt = (rttHistory.maxOrNull() ?: 200).coerceAtLeast(120)
             Row(
                 modifier = Modifier
@@ -733,7 +987,7 @@ private fun LiveRttSparklineCard(
                     }
                     val animatedFraction by animateFloatAsState(
                         targetValue = fraction,
-                        animationSpec = tween(durationMillis = 220),
+                        animationSpec = tween(durationMillis = 220, easing = KonekEaseOut),
                         label = "sparklineBar_$slot"
                     )
                     val barColor = when {
@@ -809,7 +1063,9 @@ private fun CheckResultContent(
                 shape = CircleShape,
                 color = KonekSurface,
                 border = BorderStroke(1.dp, KonekBorder),
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier
+                    .size(44.dp)
+                    .konekPressScale(0.93f)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -878,9 +1134,9 @@ private fun CheckResultContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 5-row Activity Breakdown Card with activity icons
+        // 5-row Activity Breakdown Card with smooth 40ms staggered deal-in
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(16.dp),
             color = KonekSurface,
             border = BorderStroke(1.dp, KonekBorder),
             modifier = Modifier.fillMaxWidth()
@@ -890,56 +1146,60 @@ private fun CheckResultContent(
                     val isPicked = activity == evaluation.pickedActivity
                     val grade = evaluation.activityGrades[activity] ?: ConnectionGrade.POOR
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(if (isPicked) KonekYourPickRowBg else Color.Transparent)
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = activity.icon(),
-                                contentDescription = null,
-                                tint = if (isPicked) KonekYourPickText else KonekTextMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = activity.label,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 15.5.sp,
-                                    fontWeight = if (isPicked) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                    color = KonekNavy
-                                )
-                            )
-                            if (isPicked) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "YOUR PICK",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = KonekYourPickText
+                    KonekStaggeredItem(index = index) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (isPicked) KonekYourPickRowBg else Color.Transparent)
+                                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = activity.icon(),
+                                        contentDescription = null,
+                                        tint = if (isPicked) KonekYourPickText else KonekTextMuted,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                )
-                            } else if (activity.isEstimate) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "(estimate)",
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 13.sp,
-                                        color = KonekTextMuted
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = activity.label,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontSize = 15.5.sp,
+                                            fontWeight = if (isPicked) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            color = KonekNavy
+                                        )
                                     )
-                                )
+                                    if (isPicked) {
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "YOUR PICK",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = KonekYourPickText
+                                            )
+                                        )
+                                    } else if (activity.isEstimate) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "(estimate)",
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontSize = 13.sp,
+                                                color = KonekTextMuted
+                                            )
+                                        )
+                                    }
+                                }
+                                GradePill(grade = grade)
+                            }
+
+                            if (index < ActivityType.entries.lastIndex) {
+                                HorizontalDivider(color = KonekBorder.copy(alpha = 0.7f))
                             }
                         }
-                        GradePill(grade = grade)
-                    }
-
-                    if (index < ActivityType.entries.lastIndex) {
-                        HorizontalDivider(color = KonekBorder.copy(alpha = 0.7f))
                     }
                 }
             }
@@ -947,26 +1207,32 @@ private fun CheckResultContent(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 3 Tabular Metric Cards: Latency, Jitter, Failed
+        // 3 Tabular Metric Cards staggered cleanly after activity rows
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            MetricSummaryCard(
-                label = "Latency",
-                value = "${evaluation.metrics.latencyMs} ms",
-                modifier = Modifier.weight(1f)
-            )
-            MetricSummaryCard(
-                label = "Jitter",
-                value = "${evaluation.metrics.jitterMs} ms",
-                modifier = Modifier.weight(1f)
-            )
-            MetricSummaryCard(
-                label = "Failed",
-                value = "${evaluation.metrics.failedCount} of ${evaluation.metrics.totalRequests}",
-                modifier = Modifier.weight(1f)
-            )
+            KonekStaggeredItem(index = 3, modifier = Modifier.weight(1f)) {
+                MetricSummaryCard(
+                    label = "Latency",
+                    value = "${evaluation.metrics.latencyMs} ms",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            KonekStaggeredItem(index = 4, modifier = Modifier.weight(1f)) {
+                MetricSummaryCard(
+                    label = "Jitter",
+                    value = "${evaluation.metrics.jitterMs} ms",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            KonekStaggeredItem(index = 5, modifier = Modifier.weight(1f)) {
+                MetricSummaryCard(
+                    label = "Failed",
+                    value = "${evaluation.metrics.failedCount} of ${evaluation.metrics.totalRequests}",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -1006,6 +1272,7 @@ private fun CheckResultContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
+                        .konekPressScale(0.96f)
                 ) {
                     Text(
                         text = "Save as spot",
@@ -1033,6 +1300,7 @@ private fun CheckResultContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
+                        .konekPressScale(0.96f)
                 ) {
                     Text(
                         text = "Find a better spot",
@@ -1059,6 +1327,7 @@ private fun CheckResultContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
+                        .konekPressScale(0.96f)
                 ) {
                     Text(
                         text = "Find a better spot",
@@ -1086,6 +1355,7 @@ private fun CheckResultContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
+                        .konekPressScale(0.96f)
                 ) {
                     Text(
                         text = "Check again",
@@ -1114,7 +1384,7 @@ private fun ScoreArcGauge(
     }
     val animatedSweep by animateFloatAsState(
         targetValue = animationTarget,
-        animationSpec = tween(durationMillis = 700),
+        animationSpec = tween(durationMillis = 700, easing = KonekEaseOut),
         label = "scoreArcSweep"
     )
     val arcColor = when (grade) {
@@ -1213,6 +1483,18 @@ private fun CheckNoInternetContent(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val isMobileTransport = transport.contains("Mobile", ignoreCase = true)
+
+    val step1 = if (isMobileTransport) {
+        "Check if your prepaid load or mobile data promo is still active."
+    } else {
+        "Open Wi-Fi settings — some campus or public networks need you to log in first."
+    }
+    val step2 = if (isMobileTransport) {
+        "Toggle Airplane mode on for 5 seconds to refresh signal, or switch to Wi-Fi."
+    } else {
+        "The router’s internet may be down. Switch to mobile data, then check again."
+    }
 
     Column(
         modifier = Modifier
@@ -1261,44 +1543,40 @@ private fun CheckNoInternetContent(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = KonekSurface,
-            border = BorderStroke(1.dp, KonekBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+        KonekStaggeredItem(index = 0) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = KonekSurface,
+                border = BorderStroke(1.dp, KonekBorder),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "Things you can try",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 16.5.sp,
-                        fontWeight = FontWeight.Bold
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Things you can try",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     )
-                )
-                TryTipRow(
-                    stepNumber = "1",
-                    text = "Open Wi-Fi settings. Some networks need you to log in first."
-                )
-                TryTipRow(
-                    stepNumber = "2",
-                    text = "Turn off Wi-Fi to use mobile data, then check again."
-                )
+                    TryTipRow(stepNumber = "1", text = step1)
+                    TryTipRow(stepNumber = "2", text = step2)
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
-            text = "No test requests were sent, so no data was used.",
+            text = "No test requests were sent, so 0 KB of data was used.",
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 13.5.sp,
                 color = KonekTextMuted
-            ),
+            ).tabular(),
             textAlign = TextAlign.Center
         )
 
@@ -1311,10 +1589,10 @@ private fun CheckNoInternetContent(
             Button(
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    val intent = Intent(Settings.ACTION_WIFI_SETTINGS).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    runCatching { context.startActivity(intent) }
+                    openInternetConnectivityPanel(
+                        context = context,
+                        preferWifiSettings = !isMobileTransport
+                    )
                 },
                 shape = RoundedCornerShape(28.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -1324,11 +1602,12 @@ private fun CheckNoInternetContent(
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp)
+                    .konekPressScale(0.96f)
             ) {
                 Text(
-                    text = "Wi-Fi settings",
+                    text = "Internet settings",
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 15.5.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = KonekNavy
                     ),
@@ -1350,6 +1629,7 @@ private fun CheckNoInternetContent(
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp)
+                    .konekPressScale(0.96f)
             ) {
                 Text(
                     text = "Check again",
@@ -1368,11 +1648,48 @@ private fun CheckNoInternetContent(
 @Composable
 private fun CheckNoConnectionContent(
     snapshot: NetworkSnapshot,
+    reason: OfflineReason,
     onOpenDetails: () -> Unit,
     onCheckAgain: () -> Unit
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+
+    val headline: String
+    val subtitle: String
+    val step1: String
+    val step2: String
+    val primaryActionLabel: String
+    val primaryAction: () -> Unit
+
+    when (reason) {
+        OfflineReason.AIRPLANE_MODE -> {
+            headline = "Naka-Airplane Mode ka"
+            subtitle = "Airplane mode disables Wi-Fi and mobile data, so Konek can’t test your connection."
+            step1 = "Turn off Airplane mode to reconnect to Wi-Fi or mobile data."
+            step2 = "You can also turn Wi-Fi back on while keeping Airplane mode active."
+            primaryActionLabel = "Airplane mode settings"
+            primaryAction = { openAirplaneModeSettings(context) }
+        }
+
+        OfflineReason.RADIOS_OFF -> {
+            headline = "Naka-off ang Wi-Fi at mobile data"
+            subtitle = "Both Wi-Fi and mobile data are switched off right now."
+            step1 = "Open the Internet panel and turn on Wi-Fi or mobile data."
+            step2 = "Wait a few seconds for a signal, then tap Check again."
+            primaryActionLabel = "Open Internet panel"
+            primaryAction = { openInternetConnectivityPanel(context) }
+        }
+
+        else -> {
+            headline = "Walang signal dito"
+            subtitle = "Wi-Fi or mobile data is turned on, but your phone can’t reach a router or cell tower right now."
+            step1 = "Move closer to a router, doorway, or window where signal can reach."
+            step2 = "Open Internet settings to pick another Wi-Fi network or check mobile data."
+            primaryActionLabel = "Internet settings"
+            primaryAction = { openInternetConnectivityPanel(context) }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -1397,7 +1714,7 @@ private fun CheckNoConnectionContent(
         Spacer(modifier = Modifier.height(18.dp))
 
         Text(
-            text = "Walang connection\nngayon",
+            text = headline,
             style = MaterialTheme.typography.headlineLarge.copy(
                 fontSize = 26.sp,
                 lineHeight = 32.sp,
@@ -1409,7 +1726,7 @@ private fun CheckNoConnectionContent(
         Spacer(modifier = Modifier.height(10.dp))
 
         Text(
-            text = "Both Wi-Fi and mobile data are off or out of range. Connect to a network to run a check.",
+            text = subtitle,
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontSize = 15.sp,
                 lineHeight = 22.sp,
@@ -1421,44 +1738,40 @@ private fun CheckNoConnectionContent(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = KonekSurface,
-            border = BorderStroke(1.dp, KonekBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+        KonekStaggeredItem(index = 0) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = KonekSurface,
+                border = BorderStroke(1.dp, KonekBorder),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "Things you can try",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 16.5.sp,
-                        fontWeight = FontWeight.Bold
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Things you can try",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     )
-                )
-                TryTipRow(
-                    stepNumber = "1",
-                    text = "Turn on Wi-Fi or mobile data, and check that Airplane mode is off."
-                )
-                TryTipRow(
-                    stepNumber = "2",
-                    text = "You can still view your saved spots and Switch Log offline."
-                )
+                    TryTipRow(stepNumber = "1", text = step1)
+                    TryTipRow(stepNumber = "2", text = step2)
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
-            text = "No test requests were sent, so no data was used.",
+            text = "No test requests were sent, so 0 KB of data was used.",
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 13.5.sp,
                 color = KonekTextMuted
-            ),
+            ).tabular(),
             textAlign = TextAlign.Center
         )
 
@@ -1471,14 +1784,7 @@ private fun CheckNoConnectionContent(
             Button(
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    val wirelessIntent = Intent(Settings.ACTION_WIRELESS_SETTINGS).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    val wifiIntent = Intent(Settings.ACTION_WIFI_SETTINGS).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    runCatching { context.startActivity(wirelessIntent) }
-                        .onFailure { runCatching { context.startActivity(wifiIntent) } }
+                    primaryAction()
                 },
                 shape = RoundedCornerShape(28.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -1489,11 +1795,12 @@ private fun CheckNoConnectionContent(
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp)
+                    .konekPressScale(0.96f)
             ) {
                 Text(
-                    text = "Open network settings",
+                    text = primaryActionLabel,
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 14.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = KonekNavy
                     ),
@@ -1515,6 +1822,7 @@ private fun CheckNoConnectionContent(
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp)
+                    .konekPressScale(0.96f)
             ) {
                 Text(
                     text = "Check again",
@@ -1624,66 +1932,67 @@ private fun CheckSwitchedContent(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // FROM -> TO IP transition card
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = KonekSurface,
-            border = BorderStroke(1.dp, KonekBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
+        KonekStaggeredItem(index = 0) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = KonekSurface,
+                border = BorderStroke(1.dp, KonekBorder),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
                 ) {
-                    IpEndpointCard(
-                        tag = "FROM",
-                        networkName = state.fromNet,
-                        ipAddress = state.fromIp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = "switched to",
-                        tint = KonekActiveNavOrange,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    IpEndpointCard(
-                        tag = "TO",
-                        networkName = state.toNet,
-                        ipAddress = state.toIp,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Gap: ${formatGapSeconds(state.gapSec)}",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = KonekNavy
-                        ).tabular()
-                    )
-                    Text(
-                        text = "Saved to Switch Log",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = KonekTextMuted
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IpEndpointCard(
+                            tag = "FROM",
+                            networkName = state.fromNet,
+                            ipAddress = state.fromIp,
+                            modifier = Modifier.weight(1f)
                         )
-                    )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = "switched to",
+                            tint = KonekActiveNavOrange,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        IpEndpointCard(
+                            tag = "TO",
+                            networkName = state.toNet,
+                            ipAddress = state.toIp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Gap: ${formatGapSeconds(state.gapSec)}",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = KonekNavy
+                            ).tabular()
+                        )
+                        Text(
+                            text = "Saved to Switch Log",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = KonekTextMuted
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -1707,6 +2016,7 @@ private fun CheckSwitchedContent(
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp)
+                    .konekPressScale(0.96f)
             ) {
                 Text(
                     text = "Check again",
@@ -1733,6 +2043,7 @@ private fun CheckSwitchedContent(
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp)
+                    .konekPressScale(0.96f)
             ) {
                 Text(
                     text = "View Switch Log",
@@ -1849,6 +2160,7 @@ private fun CheckErrorContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp)
+                        .konekPressScale(0.96f)
                 ) {
                     Text(text = "Check again", fontWeight = FontWeight.Bold, color = KonekNavy)
                 }
@@ -1859,6 +2171,7 @@ private fun CheckErrorContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp)
+                        .konekPressScale(0.96f)
                 ) {
                     Text(text = "Back", fontWeight = FontWeight.Bold, color = KonekNavy)
                 }
@@ -1975,7 +2288,8 @@ private fun SaveSpotBottomSheet(
                         },
                         shape = RoundedCornerShape(24.dp),
                         color = if (isSelected) KonekNavy else KonekSurface,
-                        border = if (isSelected) null else BorderStroke(1.dp, KonekBorder)
+                        border = if (isSelected) null else BorderStroke(1.dp, KonekBorder),
+                        modifier = Modifier.konekPressScale(0.95f)
                     ) {
                         Text(
                             text = building,
@@ -1993,6 +2307,7 @@ private fun SaveSpotBottomSheet(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(24.dp))
+                        .konekPressScale(0.95f)
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             showNewBuildingInput = !showNewBuildingInput
@@ -2072,7 +2387,9 @@ private fun SaveSpotBottomSheet(
                             containerColor = KonekNavy,
                             contentColor = KonekSurface
                         ),
-                        modifier = Modifier.height(52.dp)
+                        modifier = Modifier
+                            .height(52.dp)
+                            .konekPressScale(0.95f)
                     ) {
                         Text(text = "Add", fontWeight = FontWeight.Bold)
                     }
@@ -2123,6 +2440,7 @@ private fun SaveSpotBottomSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
+                        .konekPressScale(0.96f)
                 ) {
                     Text(
                         text = "Cancel",
@@ -2149,6 +2467,7 @@ private fun SaveSpotBottomSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
+                        .konekPressScale(0.96f)
                 ) {
                     Text(
                         text = "Save spot",

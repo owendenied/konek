@@ -56,8 +56,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.group5.konek.ui.components.KonekStaggeredItem
 import com.group5.konek.ui.components.KoniAvatar
 import com.group5.konek.ui.components.KoniMood
+import com.group5.konek.ui.components.konekPressScale
 import com.group5.konek.ui.theme.KonekBackground
 import com.group5.konek.ui.theme.KonekBorder
 import com.group5.konek.ui.theme.KonekCircleWarmBg
@@ -120,7 +122,9 @@ fun OnboardingScreen(
                     shape = CircleShape,
                     color = KonekSurface,
                     border = BorderStroke(1.dp, KonekBorder),
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier
+                        .size(44.dp)
+                        .konekPressScale(0.93f)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -212,6 +216,7 @@ fun OnboardingScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
+                .konekPressScale(0.96f)
         ) {
             Text(
                 text = if (isLastPage) "Allow optional permissions" else "Next",
@@ -323,32 +328,38 @@ private fun OnboardingHowItWorksPage() {
         )
         Spacer(modifier = Modifier.height(22.dp))
 
-        OnboardingInfoCard(
-            icon = Icons.Rounded.TouchApp,
-            iconBg = KonekCircleWarmBg,
-            iconTint = Color(0xFFC55D27),
-            title = "1. Pick your activity",
-            optionalTag = null,
-            description = "Choose Messaging, Online quiz, Video call, Mobile games, or Submit a file."
-        )
+        KonekStaggeredItem(index = 0) {
+            OnboardingInfoCard(
+                icon = Icons.Rounded.TouchApp,
+                iconBg = KonekCircleWarmBg,
+                iconTint = Color(0xFFC55D27),
+                title = "1. Pick your activity",
+                optionalTag = null,
+                description = "Choose Messaging, Online quiz, Video call, Mobile games, or Submit a file."
+            )
+        }
         Spacer(modifier = Modifier.height(14.dp))
-        OnboardingInfoCard(
-            icon = Icons.Rounded.Speed,
-            iconBg = KonekGoodPillBg,
-            iconTint = KonekGoodGreen,
-            title = "2. Tiny 5-second test",
-            optionalTag = null,
-            description = "Konek sends lightweight 204 checks using less than 20 KB to measure latency, jitter, and drops."
-        )
+        KonekStaggeredItem(index = 1) {
+            OnboardingInfoCard(
+                icon = Icons.Rounded.Speed,
+                iconBg = KonekGoodPillBg,
+                iconTint = KonekGoodGreen,
+                title = "2. Tiny 5-second test",
+                optionalTag = null,
+                description = "Konek sends lightweight 204 checks using less than 20 KB to measure latency, jitter, and drops."
+            )
+        }
         Spacer(modifier = Modifier.height(14.dp))
-        OnboardingInfoCard(
-            icon = Icons.Rounded.BookmarkAdd,
-            iconBg = KonekFairPillBg,
-            iconTint = KonekFairAmber,
-            title = "3. Save & find better spots",
-            optionalTag = null,
-            description = "Rank spots per building, or use Hot and Cold mode with zero mobile data."
-        )
+        KonekStaggeredItem(index = 2) {
+            OnboardingInfoCard(
+                icon = Icons.Rounded.BookmarkAdd,
+                iconBg = KonekFairPillBg,
+                iconTint = KonekFairAmber,
+                title = "3. Save & find better spots",
+                optionalTag = null,
+                description = "Rank spots per building, or use Hot and Cold mode with zero mobile data."
+            )
+        }
     }
 }
 
@@ -388,32 +399,38 @@ private fun OnboardingPermissionsPage() {
         )
         Spacer(modifier = Modifier.height(22.dp))
 
-        OnboardingInfoCard(
-            icon = Icons.Rounded.Wifi,
-            iconBg = KonekGoodPillBg,
-            iconTint = KonekGoodGreen,
-            title = "Signal strength",
-            optionalTag = null,
-            description = "Always on. No permission needed."
-        )
+        KonekStaggeredItem(index = 0) {
+            OnboardingInfoCard(
+                icon = Icons.Rounded.Wifi,
+                iconBg = KonekGoodPillBg,
+                iconTint = KonekGoodGreen,
+                title = "Signal strength",
+                optionalTag = null,
+                description = "Always on. No permission needed."
+            )
+        }
         Spacer(modifier = Modifier.height(14.dp))
-        OnboardingInfoCard(
-            icon = Icons.Rounded.Smartphone,
-            iconBg = KonekFairPillBg,
-            iconTint = KonekFairAmber,
-            title = "Mobile network type",
-            optionalTag = " (optional)",
-            description = "Shows if you are on LTE or 5G. Needs the Phone permission."
-        )
+        KonekStaggeredItem(index = 1) {
+            OnboardingInfoCard(
+                icon = Icons.Rounded.Smartphone,
+                iconBg = KonekFairPillBg,
+                iconTint = KonekFairAmber,
+                title = "Mobile network type",
+                optionalTag = " (optional)",
+                description = "Shows if you are on LTE or 5G. Needs the Phone permission."
+            )
+        }
         Spacer(modifier = Modifier.height(14.dp))
-        OnboardingInfoCard(
-            icon = Icons.Rounded.LocationOn,
-            iconBg = KonekPoorPillBg,
-            iconTint = KonekPoorCoral,
-            title = "Wi-Fi name",
-            optionalTag = " (optional)",
-            description = "Android needs Location to show the Wi-Fi name. We never track where you are."
-        )
+        KonekStaggeredItem(index = 2) {
+            OnboardingInfoCard(
+                icon = Icons.Rounded.LocationOn,
+                iconBg = KonekPoorPillBg,
+                iconTint = KonekPoorCoral,
+                title = "Wi-Fi name",
+                optionalTag = " (optional)",
+                description = "Android needs Location to show the Wi-Fi name. We never track where you are."
+            )
+        }
     }
 }
 
@@ -427,7 +444,7 @@ private fun OnboardingInfoCard(
     description: String
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = KonekSurface,
         border = BorderStroke(1.dp, KonekBorder),
         modifier = Modifier.fillMaxWidth()

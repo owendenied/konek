@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,8 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group5.konek.domain.SwitchLogEntity
 import com.group5.konek.domain.formatDayGroup
+import com.group5.konek.ui.components.KonekStaggeredItem
 import com.group5.konek.ui.components.KoniAvatar
 import com.group5.konek.ui.components.KoniMood
+import com.group5.konek.ui.components.konekPressScale
 import com.group5.konek.ui.theme.KonekActiveNavOrange
 import com.group5.konek.ui.theme.KonekBackground
 import com.group5.konek.ui.theme.KonekBorder
@@ -92,7 +94,9 @@ fun SwitchLogScreen(
                         shape = CircleShape,
                         color = KonekSurface,
                         border = BorderStroke(1.dp, KonekBorder),
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier
+                            .size(44.dp)
+                            .konekPressScale(0.93f)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -128,12 +132,13 @@ fun SwitchLogScreen(
 
         if (logs.isEmpty()) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = KonekSurface,
-                    border = BorderStroke(1.dp, KonekBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                KonekStaggeredItem(index = 0) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = KonekSurface,
+                        border = BorderStroke(1.dp, KonekBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -164,6 +169,7 @@ fun SwitchLogScreen(
                         )
                     }
                 }
+                }
             }
         } else {
             groupedLogs.forEach { (dayGroup, entries) ->
@@ -180,11 +186,13 @@ fun SwitchLogScreen(
                     )
                 }
 
-                items(
+                itemsIndexed(
                     items = entries,
-                    key = { it.id }
-                ) { log ->
-                    SwitchLogCard(log = log)
+                    key = { _, item -> item.id }
+                ) { index, log ->
+                    KonekStaggeredItem(index = index) {
+                        SwitchLogCard(log = log)
+                    }
                 }
             }
         }
@@ -227,7 +235,7 @@ fun SwitchLogScreen(
 @Composable
 private fun SwitchLogCard(log: SwitchLogEntity) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = KonekSurface,
         border = BorderStroke(1.dp, KonekBorder),
         modifier = Modifier.fillMaxWidth()
