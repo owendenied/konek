@@ -11,6 +11,7 @@ import android.net.wifi.ScanResult
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.provider.Settings
 import android.telephony.CellInfoGsm
 import android.telephony.CellInfoLte
 import android.telephony.CellInfoNr
@@ -22,6 +23,7 @@ import android.telephony.CellSignalStrengthWcdma
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import com.group5.konek.domain.NetworkSnapshot
+import com.group5.konek.domain.OfflineReason
 import java.net.Inet4Address
 import java.net.Inet6Address
 
@@ -66,6 +68,18 @@ class NetworkReader(context: Context) {
         val mobileDetails = readMobileDetails()
         val ipAddress = extractIpAddress(activeLinkProps) ?: VALUE_UNAVAILABLE
 
+        val isAirplaneModeOn = readAirplaneModeOn()
+        val isWifiEnabled = readWifiEnabled()
+        val isMobileDataEnabled = readMobileDataEnabled()
+
+        val offlineReason = when {
+            isAirplaneModeOn && !isWifiInUse && !isMobileInUse -> OfflineReason.AIRPLANE_MODE
+            !isWifiInUse && !isMobileInUse && !isWifiEnabled && !isMobileDataEnabled -> OfflineReason.RADIOS_OFF
+            !isWifiInUse && !isMobileInUse -> OfflineReason.NO_SIGNAL
+            (isWifiInUse || isMobileInUse) && !hasInternet -> OfflineReason.CAPTIVE_OR_NO_INTERNET
+            else -> OfflineReason.NONE
+        }
+
         return NetworkSnapshot(
             transport = transport,
             isWifiInUse = isWifiInUse,
@@ -78,8 +92,35 @@ class NetworkReader(context: Context) {
             isMobileInUse = isMobileInUse,
             mobileNetworkType = mobileDetails.networkType,
             mobileRsrpDbm = mobileDetails.rsrpDbm,
-            ipAddress = ipAddress
+            ipAddress = ipAddress,
+            isWifiEnabled = isWifiEnabled,
+            isMobileDataEnabled = isMobileDataEnabled,
+            isAirplaneModeOn = isAirplaneModeOn,
+            offlineReason = offlineReason
         )
+    }
+
+    private fun readAirplaneModeOn(): Boolean =
+        runCatching {
+            Settings.Global.getInt(
+                appContext.contentResolver,
+                Settings.Global.AIRPLANE_MODE_ON,
+                0
+            ) != 0
+        }.getOrDefault(false)
+
+    private fun readWifiEnabled(): Boolean =
+        runCatching { wifiManager?.isWifiEnabled == true }.getOrDefault(false)
+
+    @SuppressLint("MissingPermission")
+    private fun readMobileDataEnabled(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val fromTelephony = runCatching { telephonyManager?.isDataEnabled }.getOrNull()
+            if (fromTelephony != null) return fromTelephony
+        }
+        return runCatching {
+            Settings.Global.getInt(appContext.contentResolver, "mobile_data", 0) != 0
+        }.getOrDefault(false)
     }
 
     /**

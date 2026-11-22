@@ -5,6 +5,7 @@ import com.group5.konek.domain.ActivityType
 import com.group5.konek.domain.ConnectionGrade
 import com.group5.konek.domain.HotColdTracker
 import com.group5.konek.domain.NetworkSnapshot
+import com.group5.konek.domain.OfflineReason
 import com.group5.konek.domain.ProbeMetrics
 import com.group5.konek.domain.SavedSpotEntity
 import com.group5.konek.domain.ScoringEngine
@@ -558,5 +559,112 @@ class ScoringAndTrackerTest {
         assertEquals(ConnectionGrade.GOOD, advice[0].wifiGrade)
         assertEquals(ConnectionGrade.FAIR, advice[0].mobileGrade)
         assertEquals("Use Wi-Fi in this room.", advice[0].recommendationText)
+    }
+
+    @Test
+    fun networkSnapshotStatusPillText_coversAllOfflineReasonsAndOnlineStates() {
+        val baseOffline = NetworkSnapshot(
+            transport = "No connection",
+            isWifiInUse = false,
+            wifiRssiDbm = null,
+            wifiBand = null,
+            linkSpeedMbps = null,
+            wifiStandard = null,
+            hasInternet = false,
+            wifiSsid = "Unavailable",
+            isMobileInUse = false,
+            mobileNetworkType = null,
+            mobileRsrpDbm = null,
+            ipAddress = "Unavailable"
+        )
+
+        // All 4 offline reasons
+        assertEquals(
+            "Airplane mode",
+            baseOffline.copy(
+                isAirplaneModeOn = true,
+                offlineReason = OfflineReason.AIRPLANE_MODE
+            ).statusPillText()
+        )
+        assertEquals(
+            "Wi-Fi & data off",
+            baseOffline.copy(
+                isWifiEnabled = false,
+                isMobileDataEnabled = false,
+                offlineReason = OfflineReason.RADIOS_OFF
+            ).statusPillText()
+        )
+        assertEquals(
+            "No signal",
+            baseOffline.copy(
+                isWifiEnabled = true,
+                offlineReason = OfflineReason.NO_SIGNAL
+            ).statusPillText()
+        )
+        assertEquals(
+            "Wi-Fi, no internet",
+            wifiSnapshot(rssiDbm = -62).copy(
+                hasInternet = false,
+                isWifiEnabled = true,
+                offlineReason = OfflineReason.CAPTIVE_OR_NO_INTERNET
+            ).statusPillText()
+        )
+        assertEquals(
+            "Mobile data, no internet",
+            baseOffline.copy(
+                transport = "Mobile data",
+                isMobileInUse = true,
+                isMobileDataEnabled = true,
+                mobileNetworkType = "LTE",
+                hasInternet = false,
+                offlineReason = OfflineReason.CAPTIVE_OR_NO_INTERNET
+            ).statusPillText()
+        )
+
+        // Disconnected fallback when offlineReason is NONE
+        assertEquals("No connection", baseOffline.statusPillText())
+
+        // Online Wi-Fi states (with and without band)
+        assertEquals(
+            "Wi-Fi, 5 GHz",
+            wifiSnapshot(rssiDbm = -58).copy(
+                isWifiEnabled = true,
+                offlineReason = OfflineReason.NONE
+            ).statusPillText()
+        )
+        assertEquals(
+            "Wi-Fi",
+            wifiSnapshot(rssiDbm = -58).copy(
+                wifiBand = null,
+                isWifiEnabled = true,
+                offlineReason = OfflineReason.NONE
+            ).statusPillText()
+        )
+
+        // Online Mobile data states (with and without network type)
+        assertEquals(
+            "Mobile data, 5G",
+            baseOffline.copy(
+                transport = "Mobile data",
+                isMobileInUse = true,
+                isMobileDataEnabled = true,
+                mobileNetworkType = "5G",
+                mobileRsrpDbm = -85,
+                hasInternet = true,
+                offlineReason = OfflineReason.NONE
+            ).statusPillText()
+        )
+        assertEquals(
+            "Mobile data",
+            baseOffline.copy(
+                transport = "Mobile data",
+                isMobileInUse = true,
+                isMobileDataEnabled = true,
+                mobileNetworkType = null,
+                mobileRsrpDbm = -90,
+                hasInternet = true,
+                offlineReason = OfflineReason.NONE
+            ).statusPillText()
+        )
     }
 }

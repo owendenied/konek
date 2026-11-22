@@ -51,6 +51,17 @@ data class ProbeMetrics(
 )
 
 /**
+ * Classification of why a device currently cannot reach the internet.
+ */
+enum class OfflineReason {
+    NONE,
+    AIRPLANE_MODE,
+    RADIOS_OFF,
+    NO_SIGNAL,
+    CAPTIVE_OR_NO_INTERNET
+}
+
+/**
  * Zero-data snapshot of the active and standby network interfaces read from Android system services.
  */
 data class NetworkSnapshot(
@@ -65,7 +76,11 @@ data class NetworkSnapshot(
     val isMobileInUse: Boolean,
     val mobileNetworkType: String?,
     val mobileRsrpDbm: Int?,
-    val ipAddress: String
+    val ipAddress: String,
+    val isWifiEnabled: Boolean = false,
+    val isMobileDataEnabled: Boolean = false,
+    val isAirplaneModeOn: Boolean = false,
+    val offlineReason: OfflineReason = OfflineReason.NONE
 ) {
     /** Active radio signal strength in dBm, prioritizing whichever transport is currently in use. */
     val activeSignalDbm: Int?
@@ -79,10 +94,13 @@ data class NetworkSnapshot(
     val isConnected: Boolean
         get() = isWifiInUse || isMobileInUse || !transport.equals("No connection", ignoreCase = true)
 
-    /** Concise status pill string matching the Check header UI (e.g. "Wi-Fi, 5 GHz"). */
+    /** Concise status pill string matching the Check header UI (e.g. "Wi-Fi, 5 GHz", "Airplane mode"). */
     fun statusPillText(): String = when {
+        offlineReason == OfflineReason.AIRPLANE_MODE -> "Airplane mode"
+        offlineReason == OfflineReason.RADIOS_OFF -> "Wi-Fi & data off"
+        offlineReason == OfflineReason.NO_SIGNAL -> "No signal"
         !isConnected -> "No connection"
-        !hasInternet -> "$transport, no internet"
+        !hasInternet || offlineReason == OfflineReason.CAPTIVE_OR_NO_INTERNET -> "$transport, no internet"
         isWifiInUse && !wifiBand.isNullOrBlank() -> "Wi-Fi, $wifiBand"
         isMobileInUse && !mobileNetworkType.isNullOrBlank() -> "Mobile data, $mobileNetworkType"
         else -> transport
