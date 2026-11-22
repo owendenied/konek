@@ -1,11 +1,15 @@
 package com.group5.konek.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,46 +23,86 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group5.konek.domain.NetworkSnapshot
 import com.group5.konek.domain.ProbeMetrics
+import com.group5.konek.ui.theme.KonekActiveNavOrange
 import com.group5.konek.ui.theme.KonekBackground
 import com.group5.konek.ui.theme.KonekBorder
+import com.group5.konek.ui.theme.KonekFairAmber
+import com.group5.konek.ui.theme.KonekFairPillBg
 import com.group5.konek.ui.theme.KonekGoodGreen
 import com.group5.konek.ui.theme.KonekGoodPillBg
 import com.group5.konek.ui.theme.KonekNavy
+import com.group5.konek.ui.theme.KonekPoorCoral
+import com.group5.konek.ui.theme.KonekPoorPillBg
+import com.group5.konek.ui.theme.KonekPrimaryOrange
 import com.group5.konek.ui.theme.KonekSoftWarmChip
 import com.group5.konek.ui.theme.KonekSurface
 import com.group5.konek.ui.theme.KonekTextMuted
+import com.group5.konek.ui.theme.tabular
 import java.util.Locale
 
 /**
- * Technical radio & quality summary screen displaying Wi-Fi parameters, cellular standby/active state,
- * metrics from the latest check, IPv4 address, and link to the Switch Log.
+ * Technical radio & quality summary screen displaying live Wi-Fi parameters, cellular state,
+ * one-tap permission grant chips, metrics from the latest check, IPv4 address, Switch Log link,
+ * and a MyDyson-inspired App & Data utility card.
  */
 @Composable
 fun DetailsScreen(
     snapshot: NetworkSnapshot,
+    hasLocationPermission: Boolean,
+    hasPhonePermission: Boolean,
     lastMetrics: ProbeMetrics?,
     lastCheckLabel: String?,
     todaySwitchCount: Int,
+    onPermissionsUpdated: () -> Unit,
+    onRunCheck: () -> Unit,
     onOpenSwitchLog: () -> Unit,
+    onReplayOnboarding: () -> Unit,
+    onClearAllSpots: () -> Unit,
+    onClearAllSwitchLogs: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
+    var showClearSpotsConfirm by remember { mutableStateOf(false) }
+    var showClearLogsConfirm by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        onPermissionsUpdated()
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -78,11 +122,11 @@ fun DetailsScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Last check: ${lastCheckLabel ?: "Not checked yet"}",
+                text = "Last check: ${lastCheckLabel ?: "No checks yet"}",
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 14.5.sp,
                     color = KonekTextMuted
-                )
+                ).tabular()
             )
         }
 
@@ -105,19 +149,22 @@ fun DetailsScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
-                DetailKeyValueRow(
+                DetailSignalRow(
                     label = "Signal (RSSI)",
-                    value = snapshot.wifiRssiDbm?.let { formatDbm(it) } ?: "N/A"
+                    dbm = snapshot.wifiRssiDbm,
+                    isCellular = false
                 )
                 DetailDivider()
                 DetailKeyValueRow(
                     label = "Band",
-                    value = snapshot.wifiBand ?: "N/A"
+                    value = snapshot.wifiBand ?: "N/A",
+                    isTabular = true
                 )
                 DetailDivider()
                 DetailKeyValueRow(
                     label = "Link speed",
-                    value = snapshot.linkSpeedMbps?.let { "$it Mbps" } ?: "N/A"
+                    value = snapshot.linkSpeedMbps?.let { "$it Mbps" } ?: "N/A",
+                    isTabular = true
                 )
                 DetailDivider()
                 DetailKeyValueRow(
@@ -134,9 +181,14 @@ fun DetailsScreen(
                     }
                 )
                 DetailDivider()
-                DetailKeyValueRow(
+                DetailRowWithOptionalPermission(
                     label = "Wi-Fi name",
-                    value = snapshot.wifiSsid.ifBlank { "Hidden (needs Location)" }
+                    value = snapshot.wifiSsid.ifBlank { "Hidden (needs Location)" },
+                    needsPermission = !hasLocationPermission,
+                    onGrantClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))
+                    }
                 )
             }
         }
@@ -160,14 +212,20 @@ fun DetailsScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
-                DetailKeyValueRow(
+                DetailRowWithOptionalPermission(
                     label = "Network type",
-                    value = snapshot.mobileNetworkType ?: "N/A"
+                    value = snapshot.mobileNetworkType ?: if (!hasPhonePermission) "Needs Phone permission" else "N/A",
+                    needsPermission = !hasPhonePermission,
+                    onGrantClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        permissionLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE))
+                    }
                 )
                 DetailDivider()
-                DetailKeyValueRow(
+                DetailSignalRow(
                     label = "Signal (RSRP)",
-                    value = snapshot.mobileRsrpDbm?.let { formatDbm(it) } ?: "N/A"
+                    dbm = snapshot.mobileRsrpDbm,
+                    isCellular = true
                 )
             }
         }
@@ -192,32 +250,86 @@ fun DetailsScreen(
                     )
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    LastCheckMiniStat(
-                        label = "Latency",
-                        value = lastMetrics?.let { "${it.latencyMs} ms" } ?: "—",
-                        modifier = Modifier.weight(1f)
-                    )
-                    LastCheckMiniStat(
-                        label = "Jitter",
-                        value = lastMetrics?.let { "${it.jitterMs} ms" } ?: "—",
-                        modifier = Modifier.weight(1f)
-                    )
-                    LastCheckMiniStat(
-                        label = "Failed",
-                        value = lastMetrics?.let { "${it.failedCount} of ${it.totalRequests}" } ?: "—",
-                        modifier = Modifier.weight(1f)
-                    )
-                    LastCheckMiniStat(
-                        label = "Data used",
-                        value = lastMetrics?.let {
-                            String.format(Locale.US, "%.1f KB", it.dataUsedKb)
-                        } ?: "—",
-                        modifier = Modifier.weight(1f)
-                    )
+                if (lastMetrics != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LastCheckMiniStat(
+                            label = "Latency",
+                            value = "${lastMetrics.latencyMs} ms",
+                            modifier = Modifier.weight(1f)
+                        )
+                        LastCheckMiniStat(
+                            label = "Jitter",
+                            value = "${lastMetrics.jitterMs} ms",
+                            modifier = Modifier.weight(1f)
+                        )
+                        LastCheckMiniStat(
+                            label = "Failed",
+                            value = "${lastMetrics.failedCount} of ${lastMetrics.totalRequests}",
+                            modifier = Modifier.weight(1f)
+                        )
+                        LastCheckMiniStat(
+                            label = "Data used",
+                            value = String.format(Locale.US, "%.1f KB", lastMetrics.dataUsedKb),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = KonekSoftWarmChip,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "No checks yet",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = KonekNavy
+                                    )
+                                )
+                                Text(
+                                    text = "Run a 5-second test to measure latency, jitter, and data.",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 13.sp,
+                                        color = KonekTextMuted
+                                    )
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Button(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onRunCheck()
+                                },
+                                shape = RoundedCornerShape(20.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = KonekPrimaryOrange,
+                                    contentColor = KonekNavy
+                                ),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = "Run a check",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = KonekNavy
+                                    )
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -248,7 +360,7 @@ fun DetailsScreen(
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             color = KonekNavy
-                        )
+                        ).tabular()
                     )
                 }
 
@@ -257,7 +369,10 @@ fun DetailsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenSwitchLog() }
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenSwitchLog()
+                        }
                         .padding(horizontal = 18.dp, vertical = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -277,7 +392,7 @@ fun DetailsScreen(
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 13.5.sp,
                                 color = KonekTextMuted
-                            )
+                            ).tabular()
                         )
                     }
                     Icon(
@@ -289,6 +404,163 @@ fun DetailsScreen(
                 }
             }
         }
+
+        // Card 5: MyDyson-inspired App & Data utility settings card
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = KonekSurface,
+            border = BorderStroke(1.dp, KonekBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
+            ) {
+                Text(
+                    text = "App & Data",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val bothGranted = hasLocationPermission && hasPhonePermission
+                UtilityActionRow(
+                    icon = Icons.Rounded.Security,
+                    title = "Optional permissions",
+                    subtitle = if (bothGranted) {
+                        "Phone & Location granted"
+                    } else {
+                        "Tap to allow Wi-Fi name and LTE/5G detection"
+                    },
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        permissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.READ_PHONE_STATE,
+                                Manifest.permission.ACCESS_FINE_LOCATION
+                            )
+                        )
+                    }
+                )
+                DetailDivider()
+                UtilityActionRow(
+                    icon = Icons.Rounded.RestartAlt,
+                    title = "Replay onboarding",
+                    subtitle = "Meet Koni and review how Konek works",
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onReplayOnboarding()
+                    }
+                )
+                DetailDivider()
+                UtilityActionRow(
+                    icon = Icons.Rounded.DeleteOutline,
+                    title = "Clear saved spots",
+                    subtitle = "Remove all saved building spots from this phone",
+                    isDestructive = true,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showClearSpotsConfirm = true
+                    }
+                )
+                DetailDivider()
+                UtilityActionRow(
+                    icon = Icons.Rounded.DeleteOutline,
+                    title = "Clear switch log",
+                    subtitle = "Delete all recorded Wi-Fi and mobile handoffs",
+                    isDestructive = true,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showClearLogsConfirm = true
+                    }
+                )
+            }
+        }
+
+        Text(
+            text = "Konek v1.0 · Everything stays on your phone",
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 12.sp,
+                color = KonekTextMuted
+            ),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+        )
+    }
+
+    if (showClearSpotsConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearSpotsConfirm = false },
+            containerColor = KonekSurface,
+            title = {
+                Text(
+                    text = "Clear all saved spots?",
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Text(
+                    text = "This removes every saved spot and building comparison stored on your phone.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showClearSpotsConfirm = false
+                        onClearAllSpots()
+                    }
+                ) {
+                    Text("Clear spots", color = KonekPoorCoral, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearSpotsConfirm = false }) {
+                    Text("Cancel", color = KonekNavy, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    if (showClearLogsConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearLogsConfirm = false },
+            containerColor = KonekSurface,
+            title = {
+                Text(
+                    text = "Clear switch log?",
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Text(
+                    text = "This deletes all recorded Wi-Fi and mobile data switch events from your phone.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showClearLogsConfirm = false
+                        onClearAllSwitchLogs()
+                    }
+                ) {
+                    Text("Clear log", color = KonekPoorCoral, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearLogsConfirm = false }) {
+                    Text("Cancel", color = KonekNavy, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 }
 
@@ -298,9 +570,7 @@ private fun TransportCardHeader(
     title: String,
     isInUse: Boolean
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             imageVector = icon,
             contentDescription = null,
@@ -335,9 +605,85 @@ private fun TransportCardHeader(
 }
 
 @Composable
+private fun DetailSignalRow(
+    label: String,
+    dbm: Int?,
+    isCellular: Boolean
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = 15.sp,
+                color = KonekTextMuted
+            )
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (dbm != null) {
+                val (qualityText, pillBg, pillFg) = classifySignalQuality(dbm, isCellular)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(pillBg)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = qualityText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = pillFg
+                        )
+                    )
+                }
+            }
+            Text(
+                text = dbm?.let { formatDbm(it) } ?: "N/A",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = KonekNavy
+                ).tabular()
+            )
+        }
+    }
+}
+
+private fun classifySignalQuality(
+    dbm: Int,
+    isCellular: Boolean
+): Triple<String, Color, Color> {
+    return if (!isCellular) {
+        when {
+            dbm >= -60 -> Triple("Excellent", KonekGoodPillBg, KonekGoodGreen)
+            dbm >= -67 -> Triple("Good", KonekGoodPillBg, KonekGoodGreen)
+            dbm >= -78 -> Triple("Fair", KonekFairPillBg, KonekFairAmber)
+            else -> Triple("Weak", KonekPoorPillBg, KonekPoorCoral)
+        }
+    } else {
+        when {
+            dbm >= -80 -> Triple("Excellent", KonekGoodPillBg, KonekGoodGreen)
+            dbm >= -90 -> Triple("Good", KonekGoodPillBg, KonekGoodGreen)
+            dbm >= -102 -> Triple("Fair", KonekFairPillBg, KonekFairAmber)
+            else -> Triple("Weak", KonekPoorPillBg, KonekPoorCoral)
+        }
+    }
+}
+
+@Composable
 private fun DetailKeyValueRow(
     label: String,
-    value: String
+    value: String,
+    isTabular: Boolean = false
 ) {
     Row(
         modifier = Modifier
@@ -354,13 +700,127 @@ private fun DetailKeyValueRow(
             )
         )
         Spacer(modifier = Modifier.width(12.dp))
+        val valueStyle = MaterialTheme.typography.titleMedium.copy(
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = KonekNavy
+        )
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium.copy(
+            style = if (isTabular) valueStyle.tabular() else valueStyle
+        )
+    }
+}
+
+@Composable
+private fun DetailRowWithOptionalPermission(
+    label: String,
+    value: String,
+    needsPermission: Boolean,
+    onGrantClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge.copy(
                 fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = KonekNavy
+                color = KonekTextMuted
             )
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (needsPermission) {
+                Surface(
+                    onClick = onGrantClick,
+                    shape = RoundedCornerShape(10.dp),
+                    color = KonekSoftWarmChip,
+                    border = BorderStroke(1.dp, KonekPrimaryOrange)
+                ) {
+                    Text(
+                        text = "Grant permission",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = KonekActiveNavOrange
+                        ),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            } else {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = KonekNavy
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UtilityActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    isDestructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (isDestructive) KonekPoorPillBg else KonekSoftWarmChip),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isDestructive) KonekPoorCoral else KonekNavy,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDestructive) KonekPoorCoral else KonekNavy
+                )
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 12.5.sp,
+                    color = KonekTextMuted
+                )
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = KonekTextMuted,
+            modifier = Modifier.size(20.dp)
         )
     }
 }
@@ -402,7 +862,7 @@ private fun LastCheckMiniStat(
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = KonekNavy
-                ),
+                ).tabular(),
                 maxLines = 1
             )
         }

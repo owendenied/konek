@@ -26,14 +26,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group5.konek.domain.SwitchLogEntity
+import com.group5.konek.domain.formatDayGroup
+import com.group5.konek.ui.components.KoniAvatar
+import com.group5.konek.ui.components.KoniMood
 import com.group5.konek.ui.theme.KonekActiveNavOrange
 import com.group5.konek.ui.theme.KonekBackground
 import com.group5.konek.ui.theme.KonekBorder
@@ -45,6 +52,7 @@ import com.group5.konek.ui.theme.KonekPoorPillBg
 import com.group5.konek.ui.theme.KonekSoftWarmChip
 import com.group5.konek.ui.theme.KonekSurface
 import com.group5.konek.ui.theme.KonekTextMuted
+import com.group5.konek.ui.theme.tabular
 import java.util.Locale
 
 /**
@@ -57,7 +65,11 @@ fun SwitchLogScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val groupedLogs = logs.groupBy { it.dayGroup }
+    val haptics = LocalHapticFeedback.current
+    val nowMs = remember(logs) { System.currentTimeMillis() }
+    val groupedLogs = remember(logs, nowMs) {
+        logs.groupBy { formatDayGroup(it.epochMs, nowMs) }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -73,7 +85,10 @@ fun SwitchLogScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Surface(
-                        onClick = onBack,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onBack()
+                        },
                         shape = CircleShape,
                         color = KonekSurface,
                         border = BorderStroke(1.dp, KonekBorder),
@@ -114,16 +129,40 @@ fun SwitchLogScreen(
         if (logs.isEmpty()) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = KonekSurface,
                     border = BorderStroke(1.dp, KonekBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "No network switches recorded yet. Walk out of Wi-Fi range or toggle Wi-Fi to log a vertical handoff.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(18.dp)
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 22.dp, vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        KoniAvatar(
+                            mood = KoniMood.SWITCHED,
+                            size = 112.dp
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "No network switches yet",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                color = KonekNavy
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "When your phone switches between Wi-Fi and mobile data (vertical handoff), Konek records the old and new IP addresses and gap time here.",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                lineHeight = 20.sp,
+                                color = KonekTextMuted
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         } else {
@@ -136,7 +175,7 @@ fun SwitchLogScreen(
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 0.8.sp,
                             color = KonekTextMuted
-                        ),
+                        ).tabular(),
                         modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
                     )
                 }
@@ -235,7 +274,7 @@ private fun SwitchLogCard(log: SwitchLogEntity) {
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 13.5.sp,
                         color = KonekTextMuted
-                    )
+                    ).tabular()
                 )
             }
 
@@ -246,7 +285,7 @@ private fun SwitchLogCard(log: SwitchLogEntity) {
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 14.sp,
                     color = KonekTextMuted
-                )
+                ).tabular()
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -262,7 +301,7 @@ private fun SwitchLogCard(log: SwitchLogEntity) {
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = KonekNavy
-                    )
+                    ).tabular()
                 )
 
                 log.statusBadge?.takeIf { it.isNotBlank() }?.let { badge ->

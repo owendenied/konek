@@ -25,11 +25,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
@@ -45,10 +49,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -57,6 +65,9 @@ import com.group5.konek.domain.ActivityType
 import com.group5.konek.domain.ConnectionGrade
 import com.group5.konek.domain.RoomNetworkAdvice
 import com.group5.konek.domain.SavedSpotEntity
+import com.group5.konek.domain.formatRelativeTimestamp
+import com.group5.konek.ui.components.KoniAvatar
+import com.group5.konek.ui.components.KoniMood
 import com.group5.konek.ui.theme.KonekActiveNavOrange
 import com.group5.konek.ui.theme.KonekBackground
 import com.group5.konek.ui.theme.KonekBorder
@@ -73,11 +84,14 @@ import com.group5.konek.ui.theme.KonekRankOneBg
 import com.group5.konek.ui.theme.KonekSoftWarmChip
 import com.group5.konek.ui.theme.KonekSurface
 import com.group5.konek.ui.theme.KonekTextMuted
+import com.group5.konek.ui.theme.KonekTrackGrey
 import com.group5.konek.ui.theme.KonekYourPickText
+import com.group5.konek.ui.theme.tabular
 
 /**
  * Saved spots screen grouped by building, ranked dynamically for the chosen [selectedActivity],
- * with a Hot and Cold entry button and Wi-Fi vs Mobile data room comparison advice.
+ * with a Beli-inspired circular score ring badge, Hot and Cold entry button,
+ * and dynamic Wi-Fi vs Mobile data room comparison advice.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,9 +104,11 @@ fun MySpotsScreen(
     onSelectBuilding: (String) -> Unit,
     onSelectActivity: (ActivityType) -> Unit,
     onOpenHotAndCold: () -> Unit,
+    onRunCheck: () -> Unit,
     onDeleteSpot: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
     var showActivityPicker by remember { mutableStateOf(false) }
     var spotPendingInspect by remember { mutableStateOf<SavedSpotEntity?>(null) }
 
@@ -117,7 +133,10 @@ fun MySpotsScreen(
                 )
             )
             Surface(
-                onClick = onOpenHotAndCold,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOpenHotAndCold()
+                },
                 shape = RoundedCornerShape(24.dp),
                 color = KonekSurface,
                 border = BorderStroke(1.dp, KonekBorder)
@@ -142,8 +161,103 @@ fun MySpotsScreen(
             }
         }
 
-        // Building filter chips
-        if (buildingsWithCounts.isNotEmpty()) {
+        if (buildingsWithCounts.isEmpty()) {
+            // Production empty state (Beli + Finch inspired)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = KonekSurface,
+                    border = BorderStroke(1.dp, KonekBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        KoniAvatar(
+                            mood = KoniMood.WAVE,
+                            size = 132.dp
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "No saved spots yet",
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Run a 5-second connection check and save your spot to compare rooms across your building, school, or dorm.",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 14.5.sp,
+                                lineHeight = 21.sp,
+                                color = KonekTextMuted
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(22.dp))
+                        Button(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onRunCheck()
+                            },
+                            shape = RoundedCornerShape(26.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = KonekPrimaryOrange,
+                                contentColor = KonekNavy
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                        ) {
+                            Text(
+                                text = "Run a check",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = KonekNavy
+                                )
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenHotAndCold()
+                            },
+                            shape = RoundedCornerShape(26.dp),
+                            border = BorderStroke(1.dp, KonekBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = KonekSurface,
+                                contentColor = KonekNavy
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                        ) {
+                            Text(
+                                text = "Try Hot & Cold",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = KonekNavy
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            // Building filter chips
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -154,7 +268,10 @@ fun MySpotsScreen(
                 buildingsWithCounts.forEach { (building, count) ->
                     val isSelected = building.equals(selectedBuilding, ignoreCase = true)
                     Surface(
-                        onClick = { onSelectBuilding(building) },
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectBuilding(building)
+                        },
                         shape = RoundedCornerShape(24.dp),
                         color = if (isSelected) KonekNavy else KonekSurface,
                         border = if (isSelected) null else BorderStroke(1.dp, KonekBorder)
@@ -165,81 +282,67 @@ fun MySpotsScreen(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isSelected) KonekSurface else KonekNavy
-                            ),
+                            ).tabular(),
                             modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
                         )
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-        // Ranking label + "Change" action
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = KonekTextMuted, fontWeight = FontWeight.Normal)) {
-                        append("Ranked for ")
-                    }
-                    withStyle(SpanStyle(color = KonekNavy, fontWeight = FontWeight.Bold)) {
-                        append(selectedActivity.label)
-                    }
-                },
-                fontSize = 15.sp
-            )
-            Text(
-                text = "Change",
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = KonekActiveNavOrange
-                ),
+            // Ranking label + "Change" action
+            Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { showActivityPicker = true }
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (rankedSpots.isEmpty()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = KonekSurface,
-                        border = BorderStroke(1.dp, KonekBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "No saved spots yet",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Run a connection check or open Hot and Cold to find and save strong spots here.",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-                    }
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = selectedActivity.icon(),
+                        contentDescription = null,
+                        tint = KonekTextMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = KonekTextMuted, fontWeight = FontWeight.Normal)) {
+                                append("Ranked for ")
+                            }
+                            withStyle(SpanStyle(color = KonekNavy, fontWeight = FontWeight.Bold)) {
+                                append(selectedActivity.label)
+                            }
+                        },
+                        fontSize = 15.sp
+                    )
                 }
-            } else {
+                Text(
+                    text = "Change",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = KonekActiveNavOrange
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showActivityPicker = true
+                        }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 itemsIndexed(
                     items = rankedSpots,
                     key = { _, spot -> spot.id }
@@ -250,17 +353,20 @@ fun MySpotsScreen(
                         rank = rank,
                         spot = spot,
                         grade = grade,
-                        onClick = { spotPendingInspect = spot }
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            spotPendingInspect = spot
+                        }
                     )
                 }
-            }
 
-            if (roomAdviceList.isNotEmpty()) {
-                itemsIndexed(
-                    items = roomAdviceList,
-                    key = { _, advice -> "advice_${advice.roomName}" }
-                ) { _, advice ->
-                    RoomAdviceCard(advice = advice)
+                if (roomAdviceList.isNotEmpty()) {
+                    itemsIndexed(
+                        items = roomAdviceList,
+                        key = { _, advice -> "advice_${advice.roomName}" }
+                    ) { _, advice ->
+                        RoomAdviceCard(advice = advice)
+                    }
                 }
             }
         }
@@ -293,6 +399,7 @@ fun MySpotsScreen(
                     val isSelected = activity == selectedActivity
                     Surface(
                         onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelectActivity(activity)
                             showActivityPicker = false
                         },
@@ -313,23 +420,33 @@ fun MySpotsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column {
-                                Text(
-                                    text = activity.label,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold
-                                    )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = activity.icon(),
+                                    contentDescription = null,
+                                    tint = if (isSelected) KonekActiveNavOrange else KonekTextMuted,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                if (activity.isEstimate) {
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
                                     Text(
-                                        text = "Based on latency, drops, and signal strength",
-                                        style = MaterialTheme.typography.labelMedium
+                                        text = activity.label,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     )
+                                    if (activity.isEstimate) {
+                                        Text(
+                                            text = "Based on latency, drops, and signal strength",
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
                                 }
                             }
                             RadioButton(
                                 selected = isSelected,
                                 onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelectActivity(activity)
                                     showActivityPicker = false
                                 },
@@ -347,6 +464,7 @@ fun MySpotsScreen(
     }
 
     spotPendingInspect?.let { spot ->
+        val relativeTime = remember(spot.epochMs) { formatRelativeTimestamp(spot.epochMs) }
         AlertDialog(
             onDismissRequest = { spotPendingInspect = null },
             containerColor = KonekSurface,
@@ -357,25 +475,47 @@ fun MySpotsScreen(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "${spot.networkType} • Score ${spot.score}/100 • ${spot.timestampLabel}",
-                        style = MaterialTheme.typography.bodyMedium.copy(color = KonekNavy)
+                        text = "${spot.networkType}  •  Score ${spot.score}/100  •  $relativeTime",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = KonekNavy,
+                            fontWeight = FontWeight.SemiBold
+                        ).tabular()
                     )
                     Text(
                         text = "Latency: ${spot.latencyMs} ms  •  Jitter: ${spot.jitterMs} ms  •  Failed: ${spot.failedCount} of 10",
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium.tabular()
                     )
                 }
             },
             confirmButton = {
-                TextButton(onClick = { spotPendingInspect = null }) {
-                    Text("Close", color = KonekNavy, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            spotPendingInspect = null
+                            onRunCheck()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            tint = KonekActiveNavOrange,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Re-check", color = KonekActiveNavOrange, fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(onClick = { spotPendingInspect = null }) {
+                        Text("Close", color = KonekNavy, fontWeight = FontWeight.Bold)
+                    }
                 }
             },
             dismissButton = {
                 TextButton(
                     onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onDeleteSpot(spot.id)
                         spotPendingInspect = null
                     }
@@ -402,6 +542,8 @@ private fun RankedSpotCard(
     onClick: () -> Unit
 ) {
     val isBest = rank == 1
+    val relativeTimestamp = remember(spot.epochMs) { formatRelativeTimestamp(spot.epochMs) }
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
@@ -415,7 +557,7 @@ private fun RankedSpotCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -430,7 +572,7 @@ private fun RankedSpotCard(
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
                         color = if (isBest) KonekYourPickText else KonekTextMuted
-                    )
+                    ).tabular()
                 )
             }
 
@@ -472,29 +614,68 @@ private fun RankedSpotCard(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "${spot.networkType}, ${spot.timestampLabel}",
+                    text = "${spot.networkType}, $relativeTimestamp",
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 13.5.sp,
                         color = KonekTextMuted
-                    )
+                    ).tabular()
                 )
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
+            // Beli-inspired circular score ring badge + grade pill
             Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = spot.score.toString(),
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = KonekNavy
-                    )
+                BeliScoreRingBadge(
+                    score = spot.score,
+                    grade = grade
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 GradePill(grade = grade)
             }
         }
+    }
+}
+
+@Composable
+private fun BeliScoreRingBadge(
+    score: Int,
+    grade: ConnectionGrade
+) {
+    val ringColor = when (grade) {
+        ConnectionGrade.GOOD -> KonekGoodGreen
+        ConnectionGrade.FAIR -> KonekFairAmber
+        ConnectionGrade.POOR -> KonekPoorCoral
+    }
+    Box(
+        modifier = Modifier.size(44.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 3.2.dp.toPx()
+            drawArc(
+                color = KonekTrackGrey,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = Stroke(width = strokePx)
+            )
+            drawArc(
+                color = ringColor,
+                startAngle = -90f,
+                sweepAngle = (score.coerceIn(0, 100) / 100f) * 360f,
+                useCenter = false,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+        }
+        Text(
+            text = score.toString(),
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = KonekNavy
+            ).tabular()
+        )
     }
 }
 

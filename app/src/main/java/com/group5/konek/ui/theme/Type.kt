@@ -6,12 +6,16 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
+/** Applies OpenType tabular numerals (`tnum`) so live metrics never jitter horizontally. */
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
+
 val KonekTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 36.sp,
         lineHeight = 40.sp,
+        fontFeatureSettings = "tnum",
         color = KonekNavy
     ),
     headlineLarge = TextStyle(

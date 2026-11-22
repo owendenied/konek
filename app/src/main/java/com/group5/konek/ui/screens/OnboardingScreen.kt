@@ -47,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -83,6 +85,7 @@ fun OnboardingScreen(
 ) {
     val pagerState = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -109,6 +112,7 @@ fun OnboardingScreen(
             if (pagerState.currentPage > 0) {
                 Surface(
                     onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         scope.launch {
                             pagerState.animateScrollToPage(pagerState.currentPage - 1)
                         }
@@ -131,7 +135,12 @@ fun OnboardingScreen(
                 Spacer(modifier = Modifier.size(44.dp))
             }
 
-            TextButton(onClick = onFinishOnboarding) {
+            TextButton(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onFinishOnboarding()
+                }
+            ) {
                 Text(
                     text = "Skip",
                     style = MaterialTheme.typography.titleMedium.copy(
@@ -181,6 +190,7 @@ fun OnboardingScreen(
         val isLastPage = pagerState.currentPage == 2
         Button(
             onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 if (isLastPage) {
                     permissionLauncher.launch(
                         arrayOf(
@@ -221,7 +231,12 @@ fun OnboardingScreen(
             contentAlignment = Alignment.Center
         ) {
             if (isLastPage) {
-                TextButton(onClick = onFinishOnboarding) {
+                TextButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onFinishOnboarding()
+                    }
+                ) {
                     Text(
                         text = "Maybe later",
                         style = MaterialTheme.typography.titleMedium.copy(

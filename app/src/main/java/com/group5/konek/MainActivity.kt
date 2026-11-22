@@ -45,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,8 +108,9 @@ fun KonekApp(
     val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
     val checkState by viewModel.checkState.collectAsStateWithLifecycle()
     val selectedActivity by viewModel.selectedActivity.collectAsStateWithLifecycle()
-    val demoMode by viewModel.demoMode.collectAsStateWithLifecycle()
     val snapshot by viewModel.currentSnapshot.collectAsStateWithLifecycle()
+    val hasLocationPermission by viewModel.hasLocationPermission.collectAsStateWithLifecycle()
+    val hasPhonePermission by viewModel.hasPhonePermission.collectAsStateWithLifecycle()
     val lastMetrics by viewModel.lastMetrics.collectAsStateWithLifecycle()
     val lastCheckLabel by viewModel.lastCheckLabel.collectAsStateWithLifecycle()
     val isSaveSheetVisible by viewModel.isSaveSheetVisible.collectAsStateWithLifecycle()
@@ -122,8 +125,6 @@ fun KonekApp(
     val todaySwitchCount by viewModel.todaySwitchCount.collectAsStateWithLifecycle()
 
     val hotColdState by viewModel.hotColdState.collectAsStateWithLifecycle()
-    val isHotColdSimulated by viewModel.isHotColdSimulated.collectAsStateWithLifecycle()
-    val simulatedHotColdDbm by viewModel.simulatedHotColdDbm.collectAsStateWithLifecycle()
     val showHotColdSavePrompt by viewModel.showHotColdSavePrompt.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(MainTab.CHECK) }
@@ -180,12 +181,9 @@ fun KonekApp(
         }
         HotAndColdScreen(
             hotColdState = hotColdState,
+            hasActiveSignal = snapshot.activeSignalDbm != null,
             signalSourceLabel = sourceLabel,
-            isSimulatedWalk = isHotColdSimulated,
-            simulatedDbm = simulatedHotColdDbm,
             showSavePrompt = showHotColdSavePrompt,
-            onSimulatedDbmChange = { viewModel.setSimulatedHotColdDbm(it) },
-            onResetToLiveSensor = { viewModel.resetHotColdToLive() },
             onCheckAndSave = {
                 closeHotAndCold()
                 isSwitchLogOpen = false
@@ -239,12 +237,10 @@ fun KonekApp(
                             checkState = checkState,
                             snapshot = snapshot,
                             selectedActivity = selectedActivity,
-                            demoMode = demoMode,
                             isSaveSheetVisible = isSaveSheetVisible,
                             existingBuildings = buildingsWithCounts.map { it.first },
                             defaultBuilding = activeBuilding,
                             onSelectActivity = { viewModel.selectActivity(it) },
-                            onSelectDemoMode = { viewModel.selectDemoMode(it) },
                             onStartCheck = { viewModel.startCheck() },
                             onCancelCheck = { viewModel.cancelCheck() },
                             onBackToIdle = { viewModel.resetCheckToIdle() },
@@ -255,6 +251,10 @@ fun KonekApp(
                                 currentTab = MainTab.MY_SPOTS
                             },
                             onOpenHotAndCold = openHotAndCold,
+                            onOpenDetails = {
+                                isSwitchLogOpen = false
+                                currentTab = MainTab.DETAILS
+                            },
                             onViewSwitchLog = {
                                 currentTab = MainTab.DETAILS
                                 isSwitchLogOpen = true
@@ -272,6 +272,11 @@ fun KonekApp(
                             onSelectBuilding = { viewModel.selectBuilding(it) },
                             onSelectActivity = { viewModel.selectRankingActivity(it) },
                             onOpenHotAndCold = openHotAndCold,
+                            onRunCheck = {
+                                isSwitchLogOpen = false
+                                currentTab = MainTab.CHECK
+                                viewModel.startCheck()
+                            },
                             onDeleteSpot = { viewModel.deleteSpot(it) }
                         )
                     }
@@ -279,10 +284,21 @@ fun KonekApp(
                     MainTab.DETAILS -> {
                         DetailsScreen(
                             snapshot = snapshot,
+                            hasLocationPermission = hasLocationPermission,
+                            hasPhonePermission = hasPhonePermission,
                             lastMetrics = lastMetrics,
                             lastCheckLabel = lastCheckLabel,
                             todaySwitchCount = todaySwitchCount,
-                            onOpenSwitchLog = { isSwitchLogOpen = true }
+                            onPermissionsUpdated = { viewModel.refreshLiveSnapshot() },
+                            onRunCheck = {
+                                isSwitchLogOpen = false
+                                currentTab = MainTab.CHECK
+                                viewModel.startCheck()
+                            },
+                            onOpenSwitchLog = { isSwitchLogOpen = true },
+                            onReplayOnboarding = { viewModel.replayOnboarding() },
+                            onClearAllSpots = { viewModel.clearAllSpots() },
+                            onClearAllSwitchLogs = { viewModel.clearAllSwitchLogs() }
                         )
                     }
                 }
@@ -296,6 +312,7 @@ private fun KonekBottomBar(
     selectedTab: MainTab,
     onSelectTab: (MainTab) -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     Surface(
         color = KonekSurface,
         modifier = Modifier.fillMaxWidth()
@@ -320,7 +337,12 @@ private fun KonekBottomBar(
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null
-                            ) { onSelectTab(tab) }
+                            ) {
+                                if (!isSelected) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                onSelectTab(tab)
+                            }
                             .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
