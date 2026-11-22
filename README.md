@@ -49,9 +49,21 @@ Koni is powered by the official **Rive Android runtime** (`app.rive:rive-android
     - `signalLevel` (`Number 0..100`: continuous normalized signal strength from `HotColdTracker`)
     - `probeProgress` (`Number 0..100`: live HTTPS probe progress during Checking)
     - `tap` (`Trigger`: fired with haptic feedback when the user taps Koni)
-- **Zero-Code Drop-In Behavior**:
-  - When `app/src/main/res/raw/koni.riv` is placed in the project, `KoniAvatar` automatically mounts `RiveAnimationView` and binds live telemetry to `KoniStateMachine` with zero Kotlin edits required.
-  - Until `koni.riv` is dropped in (or inside Android Studio `@Preview`), `KoniAvatar` renders a built-in 60fps Jetpack Compose animated Koni with breathing, natural periodic blinking, waving, rising `z Z` sleep glyphs, signal-reactive concentric ripples, and tap squash-and-stretch physics.
+- **Bundled Rive Binary & Source Files**:
+  - `app/src/main/res/raw/koni.riv` (`9.1 KB`, compiled & signed Rive runtime binary, verified with `0` errors / `0` warnings) is live and bundled with the app. At runtime, `KoniAvatar` automatically mounts `RiveAnimationView` and binds live telemetry to `KoniStateMachine`.
+  - `rive/koni/scene.rml` (Rive CLI `1.10.0` RML source) and `rive/koni/koni.rev` (editable Rive Editor file) are tracked in the repository.
+  - Inside Android Studio `@Preview` (`LocalInspectionMode`)—or as a resilient fallback—`KoniAvatar` renders a built-in 60fps Jetpack Compose animated Koni with breathing, natural periodic blinking, waving, rising `z Z` sleep glyphs, signal-reactive concentric ripples, and tap squash-and-stretch physics.
+- **Rive CLI Commands**:
+  ```powershell
+  # Live preview of rive/koni/scene.rml
+  rive rive/koni
+
+  # Verify RML source (0 errors / 0 warnings)
+  rive rive/koni --verify
+
+  # Publish compiled koni.riv to app/src/main/res/raw/ and update koni.rev
+  rive rive/koni --publish --output-dir=../../app/src/main/res/raw --rev=koni.rev
+  ```
 
 ---
 
@@ -95,12 +107,17 @@ konek/
 │       │   │           └── Type.kt
 │       │   └── res/
 │       │       ├── drawable/{koni_app_icon.png,koni_mini_logo.png}
-│       │       ├── raw/                           # Drop-in location for koni.riv
+│       │       ├── raw/koni.riv                   # Bundled 9.1 KB interactive Rive state machine
 │       │       └── values/{strings.xml,themes.xml}
 │           └── ScoringAndTrackerTest.kt
 ├── gradle/
 │   ├── libs.versions.toml
 │   └── wrapper/{gradle-wrapper.jar,gradle-wrapper.properties}
+├── rive/
+│   └── koni/
+│       ├── rive.yaml
+│       ├── scene.rml                              # Rive CLI 1.10.0 RML source (8 moods + TapBounceRig)
+│       └── koni.rev                               # Editable Rive Editor project file
 ├── web-preview/
 │   └── index.html                                 # Interactive browser preview
 ├── build.gradle.kts
