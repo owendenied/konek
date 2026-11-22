@@ -1,11 +1,14 @@
 package com.group5.konek.ui.components
 
+import android.graphics.Color as AndroidColor
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -13,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -35,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +54,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.rive.runtime.kotlin.RiveAnimationView
+import app.rive.runtime.kotlin.core.Alignment as RiveAlignment
+import app.rive.runtime.kotlin.core.Fit as RiveFit
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -115,10 +122,12 @@ private object KoniPalette {
     val WarmSignalAmber = Color(0xFFE5A96F)
 }
 
+private val KoniPressEasing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+
 /**
  * Renders Koni for the given [mood], automatically binding to `res/raw/koni.riv`
  * via [RiveAnimationView] when present or rendering a 60fps interactive Compose
- * vector rig with spring squash-and-stretch on tap.
+ * vector rig with tactile press scale and spring squash-and-stretch on tap.
  */
 @Composable
 fun KoniAvatar(
@@ -150,23 +159,44 @@ fun KoniAvatar(
     }
 
     var riveLoadFailed by remember(riveResId) { mutableStateOf(false) }
+    var riveViewRef by remember(riveResId) { mutableStateOf<RiveAnimationView?>(null) }
     val tapImpulse = remember { Animatable(0f) }
 
-    val clickModifier = if (interactive && mood != KoniMood.MINI_LOGO) {
+    val canInteract = interactive && mood != KoniMood.MINI_LOGO
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (canInteract && isPressed) 0.94f else 1f,
+        animationSpec = tween(durationMillis = 130, easing = KoniPressEasing),
+        label = "koniPressScale",
+    )
+
+    val useRive = riveResId != 0 && !riveLoadFailed && !isInspection && mood != KoniMood.MINI_LOGO
+
+    val clickModifier = if (canInteract) {
         Modifier.clickable(
-            interactionSource = remember { MutableInteractionSource() },
+            interactionSource = interactionSource,
             indication = null,
         ) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            scope.launch {
-                tapImpulse.snapTo(1f)
-                tapImpulse.animateTo(
-                    targetValue = 0f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                )
+            if (useRive) {
+                runCatching {
+                    riveViewRef?.fireState(
+                        KoniRiveContract.STATE_MACHINE_NAME,
+                        KoniRiveContract.INPUT_TAP,
+                    )
+                }
+            } else {
+                scope.launch {
+                    tapImpulse.snapTo(1f)
+                    tapImpulse.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    )
+                }
             }
             onTap?.invoke()
         }
@@ -177,6 +207,10 @@ fun KoniAvatar(
     Box(
         modifier = modifier
             .size(size)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .then(clickModifier)
             .semantics {
                 contentDescription = mood.contentDescriptionText
@@ -184,18 +218,13 @@ fun KoniAvatar(
             },
         contentAlignment = Alignment.Center,
     ) {
-        val useRive = riveResId != 0 && !riveLoadFailed && !isInspection && mood != KoniMood.MINI_LOGO
         if (useRive) {
             KoniRiveView(
                 riveResId = riveResId,
                 mood = mood,
                 signalLevel = signalLevel,
                 probeProgress = probeProgress,
-                interactive = interactive,
-                onTap = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onTap?.invoke()
-                },
+                onViewReady = { riveViewRef = it },
                 onError = { riveLoadFailed = true },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -234,8 +263,7 @@ private fun KoniRiveView(
     mood: KoniMood,
     signalLevel: Float,
     probeProgress: Float,
-    interactive: Boolean,
-    onTap: () -> Unit,
+    onViewReady: (RiveAnimationView) -> Unit,
     onError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -246,29 +274,39 @@ private fun KoniRiveView(
         modifier = modifier,
         factory = { ctx ->
             RiveAnimationView(ctx).apply {
+                setBackgroundColor(AndroidColor.TRANSPARENT)
+                isClickable = false
+                isFocusable = false
                 runCatching {
                     setRiveResource(
                         resId = riveResId,
                         artboardName = KoniRiveContract.ARTBOARD_NAME,
                         stateMachineName = KoniRiveContract.STATE_MACHINE_NAME,
                         autoplay = true,
+                        fit = RiveFit.CONTAIN,
+                        alignment = RiveAlignment.CENTER,
+                    )
+                    setNumberState(
+                        KoniRiveContract.STATE_MACHINE_NAME,
+                        KoniRiveContract.INPUT_MOOD,
+                        mood.riveMoodIndex,
+                    )
+                    setNumberState(
+                        KoniRiveContract.STATE_MACHINE_NAME,
+                        KoniRiveContract.INPUT_SIGNAL_LEVEL,
+                        clampedSignal,
+                    )
+                    setNumberState(
+                        KoniRiveContract.STATE_MACHINE_NAME,
+                        KoniRiveContract.INPUT_PROBE_PROGRESS,
+                        clampedProgress,
                     )
                 }.onFailure { onError() }
-
-                if (interactive) {
-                    setOnClickListener {
-                        runCatching {
-                            fireState(
-                                KoniRiveContract.STATE_MACHINE_NAME,
-                                KoniRiveContract.INPUT_TAP,
-                            )
-                        }
-                        onTap()
-                    }
-                }
+                onViewReady(this)
             }
         },
         update = { view ->
+            onViewReady(view)
             runCatching {
                 view.setNumberState(
                     KoniRiveContract.STATE_MACHINE_NAME,
