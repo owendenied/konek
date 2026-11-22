@@ -1,6 +1,5 @@
 package com.group5.konek.ui.components
 
-import android.graphics.Color as AndroidColor
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -274,7 +273,7 @@ private fun KoniRiveView(
         modifier = modifier,
         factory = { ctx ->
             RiveAnimationView(ctx).apply {
-                setBackgroundColor(AndroidColor.TRANSPARENT)
+                isOpaque = false
                 isClickable = false
                 isFocusable = false
                 runCatching {
