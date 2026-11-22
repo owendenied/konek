@@ -73,8 +73,8 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.okhttp)
-    implementation(libs.coil.compose)
-    implementation(libs.coil.gif)
+    implementation(libs.rive.android)
+    implementation(libs.androidx.startup.runtime)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
