@@ -1,7 +1,6 @@
 package com.group5.konek
 
 import com.group5.konek.data.KonekRepository
-import com.group5.konek.data.KonekSeedData
 import com.group5.konek.domain.ActivityType
 import com.group5.konek.domain.ConnectionGrade
 import com.group5.konek.domain.HotColdTracker
@@ -9,7 +8,12 @@ import com.group5.konek.domain.NetworkSnapshot
 import com.group5.konek.domain.ProbeMetrics
 import com.group5.konek.domain.SavedSpotEntity
 import com.group5.konek.domain.ScoringEngine
+import com.group5.konek.domain.SignalTrend
 import com.group5.konek.domain.ThermalLevel
+import com.group5.konek.domain.formatDayGroup
+import com.group5.konek.domain.formatRelativeTimestamp
+import com.group5.konek.domain.startOfTodayEpochMs
+import java.util.Calendar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,6 +36,46 @@ class ScoringAndTrackerTest {
         mobileRsrpDbm = -94,
         ipAddress = "192.168.1.23"
     )
+
+    private fun fixtureSpot(
+        id: Long,
+        buildingName: String,
+        spotName: String,
+        score: Int,
+        networkType: String,
+        timestampLabel: String,
+        epochMs: Long,
+        latencyMs: Int,
+        jitterMs: Int,
+        failedCount: Int,
+        signalDbm: Int
+    ): SavedSpotEntity {
+        val metrics = ProbeMetrics(
+            latencyMs = latencyMs,
+            jitterMs = jitterMs,
+            failedCount = failedCount,
+            totalRequests = 10,
+            dataUsedKb = 9.6
+        )
+        val grades = ScoringEngine.gradeAllActivities(metrics, signalDbm)
+        return SavedSpotEntity(
+            id = id,
+            buildingName = buildingName,
+            spotName = spotName,
+            score = score,
+            networkType = networkType,
+            timestampLabel = timestampLabel,
+            epochMs = epochMs,
+            latencyMs = latencyMs,
+            jitterMs = jitterMs,
+            failedCount = failedCount,
+            gradeMessaging = grades[ActivityType.MESSAGING] ?: ConnectionGrade.POOR,
+            gradeQuiz = grades[ActivityType.ONLINE_QUIZ] ?: ConnectionGrade.POOR,
+            gradeVideo = grades[ActivityType.VIDEO_CALL] ?: ConnectionGrade.POOR,
+            gradeGames = grades[ActivityType.MOBILE_GAMES] ?: ConnectionGrade.POOR,
+            gradeSubmit = grades[ActivityType.SUBMIT_FILE] ?: ConnectionGrade.POOR
+        )
+    }
 
     @Test
     fun mockupPage5GoodSample_yieldsScore82AndExpectedGradesAndBanner() {
@@ -235,7 +279,7 @@ class ScoringAndTrackerTest {
     }
 
     @Test
-    fun hotColdTracker_progressesColdWarmHotAndPreservesStrongestPeak() {
+    fun hotColdTracker_progressesColdWarmHotTracksTrendPeakAndNormalizedLevel() {
         val tracker = HotColdTracker()
         assertNull(tracker.strongestDbm)
 
@@ -244,44 +288,177 @@ class ScoringAndTrackerTest {
         assertEquals("Cold. Keep walking slowly.", cold.headline)
         assertFalse(cold.isGoodToSave)
         assertEquals(-86, cold.strongestDbm)
+        assertEquals(SignalTrend.STEADY, cold.trend)
+        assertFalse(cold.isNewPeak)
         assertTrue(cold.segmentsFilled in 1..4)
+        assertEquals(((14f / 60f) * 100f), cold.normalizedSignalLevel, 0.01f)
 
         val warmBoundary = tracker.update(-78)
         assertEquals(ThermalLevel.WARM, warmBoundary.thermalLevel)
         assertEquals("Getting warmer...", warmBoundary.headline)
         assertFalse(warmBoundary.isGoodToSave)
         assertEquals(-78, warmBoundary.strongestDbm)
+        assertEquals(SignalTrend.STRONGER, warmBoundary.trend)
+        assertTrue(warmBoundary.isNewPeak)
+
+        // Small +1 dBm change stays STEADY in trend while still updating peak.
+        val steadyStep = tracker.update(-77)
+        assertEquals(SignalTrend.STEADY, steadyStep.trend)
+        assertTrue(steadyStep.isNewPeak)
+        assertEquals(-77, steadyStep.strongestDbm)
 
         val hot = tracker.update(-61)
         assertEquals(ThermalLevel.HOT, hot.thermalLevel)
         assertEquals("Hot! Strong signal here.", hot.headline)
         assertTrue(hot.isGoodToSave)
         assertEquals(-61, hot.strongestDbm)
+        assertEquals(SignalTrend.STRONGER, hot.trend)
+        assertTrue(hot.isNewPeak)
         assertTrue(hot.segmentsFilled >= 7)
+        assertEquals(65f, hot.normalizedSignalLevel, 0.01f)
 
-        // Stepping back into a weaker spot should keep strongestDbm = -61.
+        // Stepping back into a weaker spot should report WEAKER trend and keep strongestDbm = -61.
         val cooler = tracker.update(-70)
         assertEquals(ThermalLevel.WARM, cooler.thermalLevel)
         assertEquals(-70, cooler.currentDbm)
         assertEquals(-61, cooler.strongestDbm)
+        assertEquals(SignalTrend.WEAKER, cooler.trend)
+        assertFalse(cooler.isNewPeak)
         assertFalse(cooler.isGoodToSave)
+        assertEquals(50f, cooler.normalizedSignalLevel, 0.01f)
 
         assertEquals(1, HotColdTracker.mapDbmToSegments(-100))
         assertEquals(10, HotColdTracker.mapDbmToSegments(-40))
+        assertEquals(0f, HotColdTracker.mapDbmToNormalizedLevel(-110), 0.001f)
+        assertEquals(100f, HotColdTracker.mapDbmToNormalizedLevel(-30), 0.001f)
 
         tracker.reset()
         assertNull(tracker.strongestDbm)
     }
 
     @Test
-    fun repositoryRankingAndRoomAdvice_matchSeedDataAndPreferMobileInRoom304() {
-        val seedSpots = KonekSeedData.initialSpots(nowMs = 1_700_000_000_000L)
+    fun dateTimeHelpers_formatTodayYesterdayAndOlderDatesAccurately() {
+        val nowCal = Calendar.getInstance().apply {
+            set(2026, Calendar.NOVEMBER, 20, 15, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val nowMs = nowCal.timeInMillis
 
-        val buildingCounts = KonekRepository.buildingNamesAndCounts(seedSpots)
+        val todayMorning = Calendar.getInstance().apply {
+            set(2026, Calendar.NOVEMBER, 20, 9, 42, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        assertEquals("today 9:42 AM", formatRelativeTimestamp(todayMorning, nowMs))
+        assertEquals("TODAY", formatDayGroup(todayMorning, nowMs))
+
+        val yesterdayAfternoon = Calendar.getInstance().apply {
+            set(2026, Calendar.NOVEMBER, 19, 15, 10, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        assertEquals("yesterday 3:10 PM", formatRelativeTimestamp(yesterdayAfternoon, nowMs))
+        assertEquals("YESTERDAY", formatDayGroup(yesterdayAfternoon, nowMs))
+
+        val olderDate = Calendar.getInstance().apply {
+            set(2026, Calendar.NOVEMBER, 18, 9, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        assertEquals("Nov 18, 9:30 AM", formatRelativeTimestamp(olderDate, nowMs))
+        assertEquals("NOV 18", formatDayGroup(olderDate, nowMs))
+
+        val todayStart = startOfTodayEpochMs(nowMs)
+        assertTrue(todayMorning >= todayStart)
+        assertTrue(yesterdayAfternoon < todayStart)
+    }
+
+    @Test
+    fun repositoryRankingAndRoomAdvice_preferMobileInRoom304AndCountDistinctSpots() {
+        val nowMs = 1_700_000_000_000L
+        val fixtureSpots = listOf(
+            fixtureSpot(
+                id = 1L,
+                buildingName = "Main Building",
+                spotName = "Library corner",
+                score = 86,
+                networkType = "Wi-Fi",
+                timestampLabel = "today 9:15 AM",
+                epochMs = nowMs - 29 * 60_000L,
+                latencyMs = 42,
+                jitterMs = 8,
+                failedCount = 0,
+                signalDbm = -52
+            ),
+            fixtureSpot(
+                id = 2L,
+                buildingName = "Main Building",
+                spotName = "3rd floor lobby",
+                score = 82,
+                networkType = "Wi-Fi",
+                timestampLabel = "today 9:42 AM",
+                epochMs = nowMs - 2 * 60_000L,
+                latencyMs = 48,
+                jitterMs = 9,
+                failedCount = 0,
+                signalDbm = -58
+            ),
+            fixtureSpot(
+                id = 3L,
+                buildingName = "Main Building",
+                spotName = "Room 304",
+                score = 61,
+                networkType = "Mobile data",
+                timestampLabel = "yesterday 3:10 PM",
+                epochMs = nowMs - 18 * 3_600_000L,
+                latencyMs = 185,
+                jitterMs = 45,
+                failedCount = 0,
+                signalDbm = -86
+            ),
+            fixtureSpot(
+                id = 4L,
+                buildingName = "Main Building",
+                spotName = "Room 304",
+                score = 34,
+                networkType = "Wi-Fi",
+                timestampLabel = "yesterday 3:05 PM",
+                epochMs = nowMs - 18 * 3_600_000L - 5 * 60_000L,
+                latencyMs = 420,
+                jitterMs = 160,
+                failedCount = 2,
+                signalDbm = -82
+            ),
+            fixtureSpot(
+                id = 5L,
+                buildingName = "Boarding house",
+                spotName = "Study desk",
+                score = 79,
+                networkType = "Wi-Fi",
+                timestampLabel = "yesterday 8:20 PM",
+                epochMs = nowMs - 13 * 3_600_000L,
+                latencyMs = 64,
+                jitterMs = 12,
+                failedCount = 0,
+                signalDbm = -61
+            ),
+            fixtureSpot(
+                id = 6L,
+                buildingName = "Boarding house",
+                spotName = "Window side",
+                score = 74,
+                networkType = "Mobile data",
+                timestampLabel = "yesterday 6:15 PM",
+                epochMs = nowMs - 15 * 3_600_000L,
+                latencyMs = 85,
+                jitterMs = 18,
+                failedCount = 0,
+                signalDbm = -69
+            )
+        )
+
+        val buildingCounts = KonekRepository.buildingNamesAndCounts(fixtureSpots)
         assertEquals(listOf("Main Building" to 3, "Boarding house" to 2), buildingCounts)
 
         val rankedMain = KonekRepository.rankSpotsForBuilding(
-            spots = seedSpots,
+            spots = fixtureSpots,
             buildingName = "Main Building",
             activity = ActivityType.ONLINE_QUIZ
         )
@@ -295,7 +472,7 @@ class ScoringAndTrackerTest {
         assertEquals(61, rankedMain[2].score)
 
         val adviceList = KonekRepository.computeRoomAdvice(
-            spots = seedSpots,
+            spots = fixtureSpots,
             buildingName = "Main Building",
             activity = ActivityType.ONLINE_QUIZ
         )

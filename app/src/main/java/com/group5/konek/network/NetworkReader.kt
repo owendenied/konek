@@ -83,6 +83,20 @@ class NetworkReader(context: Context) {
     }
 
     /**
+     * True when [Manifest.permission.ACCESS_FINE_LOCATION] is currently granted, allowing Android
+     * to expose the connected Wi-Fi SSID.
+     */
+    fun hasLocationPermission(): Boolean =
+        hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    /**
+     * True when [Manifest.permission.READ_PHONE_STATE] is currently granted, allowing Android to
+     * expose the exact cellular network generation (e.g., LTE / 5G).
+     */
+    fun hasPhonePermission(): Boolean =
+        hasPermission(Manifest.permission.READ_PHONE_STATE)
+
+    /**
      * Extracts the best IPv4 address or falls back to a
      * non-link-local IPv6 address from [linkProperties].
      */

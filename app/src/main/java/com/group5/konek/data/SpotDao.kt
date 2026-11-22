@@ -41,6 +41,9 @@ interface SpotDao {
     @Query("DELETE FROM saved_spots WHERE id = :spotId")
     suspend fun deleteSpot(spotId: Long)
 
+    @Query("DELETE FROM saved_spots")
+    suspend fun deleteAllSpots()
+
     @Query("SELECT COUNT(*) FROM saved_spots")
     suspend fun countSpots(): Int
 }

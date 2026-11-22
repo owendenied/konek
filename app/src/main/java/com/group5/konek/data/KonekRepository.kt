@@ -7,6 +7,7 @@ import com.group5.konek.domain.ConnectionGrade
 import com.group5.konek.domain.RoomNetworkAdvice
 import com.group5.konek.domain.SavedSpotEntity
 import com.group5.konek.domain.SwitchLogEntity
+import com.group5.konek.domain.startOfTodayEpochMs
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -20,7 +21,7 @@ class KonekRepository(
 
     val spots: Flow<List<SavedSpotEntity>> = spotDao.observeAllSpots()
     val switchLogs: Flow<List<SwitchLogEntity>> = switchLogDao.observeAllLogs()
-    val todaySwitchCount: Flow<Int> = switchLogDao.observeTodayCount()
+    val todaySwitchCount: Flow<Int> = switchLogDao.observeCountSince(startOfTodayEpochMs())
 
     /**
      * Inserts or updates a spot measurement keyed by (buildingName, spotName, networkType),
@@ -82,8 +83,16 @@ class KonekRepository(
         spotDao.deleteSpot(spotId)
     }
 
+    suspend fun clearAllSpots() {
+        spotDao.deleteAllSpots()
+    }
+
     suspend fun recordSwitch(log: SwitchLogEntity): Long {
         return switchLogDao.insertLog(log)
+    }
+
+    suspend fun clearAllSwitchLogs() {
+        switchLogDao.deleteAllLogs()
     }
 
     fun buildingNamesAndCounts(spots: List<SavedSpotEntity>): List<Pair<String, Int>> =

@@ -1,8 +1,5 @@
 package com.group5.konek.domain
 
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -150,9 +147,7 @@ object ScoringEngine {
         )
     }
 
-    /** Formats the current local clock into the UI label style (e.g. "today 9:42 AM"). */
-    fun defaultTimestampLabel(epochMs: Long = System.currentTimeMillis()): String {
-        val formatter = SimpleDateFormat("h:mm a", Locale.US)
-        return "today ${formatter.format(Date(epochMs))}"
-    }
+    /** Formats the given [epochMs] into the UI label style (e.g. "today 9:42 AM"). */
+    fun defaultTimestampLabel(epochMs: Long = System.currentTimeMillis()): String =
+        formatRelativeTimestamp(epochMs)
 }

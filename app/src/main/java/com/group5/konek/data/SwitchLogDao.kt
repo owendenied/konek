@@ -22,11 +22,17 @@ interface SwitchLogDao {
     @Query("SELECT COUNT(*) FROM switch_logs WHERE dayGroup = 'TODAY'")
     fun observeTodayCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM switch_logs WHERE epochMs >= :sinceEpochMs")
+    fun observeCountSince(sinceEpochMs: Long): Flow<Int>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLog(log: SwitchLogEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(logs: List<SwitchLogEntity>)
+
+    @Query("DELETE FROM switch_logs")
+    suspend fun deleteAllLogs()
 
     @Query("SELECT COUNT(*) FROM switch_logs")
     suspend fun countLogs(): Int

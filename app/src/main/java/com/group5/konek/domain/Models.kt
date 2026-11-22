@@ -2,6 +2,10 @@ package com.group5.konek.domain
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /**
  * Student activities evaluated by Konek against network latency, jitter, packet loss, and signal.
@@ -110,6 +114,15 @@ enum class ThermalLevel {
 }
 
 /**
+ * Directional movement trend between consecutive Hot and Cold dBm readings.
+ */
+enum class SignalTrend {
+    STRONGER,
+    WEAKER,
+    STEADY
+}
+
+/**
  * Live state emitted by HotColdTracker as the student walks to find stronger signal.
  */
 data class HotColdState(
@@ -118,7 +131,10 @@ data class HotColdState(
     val segmentsFilled: Int,
     val thermalLevel: ThermalLevel,
     val headline: String,
-    val isGoodToSave: Boolean
+    val isGoodToSave: Boolean,
+    val trend: SignalTrend = SignalTrend.STEADY,
+    val isNewPeak: Boolean = false,
+    val normalizedSignalLevel: Float = 50f
 )
 
 /**
@@ -178,3 +194,59 @@ data class RoomNetworkAdvice(
     val mobileGrade: ConnectionGrade,
     val recommendationText: String
 )
+
+/**
+ * Returns local midnight (00:00:00.000) epoch milliseconds for the day containing [nowMs].
+ */
+fun startOfTodayEpochMs(nowMs: Long = System.currentTimeMillis()): Long {
+    val calendar = Calendar.getInstance().apply {
+        timeInMillis = nowMs
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return calendar.timeInMillis
+}
+
+/**
+ * Formats [epochMs] relative to [nowMs] as "today 2:15 PM", "yesterday 6:10 PM", or "Nov 18, 9:30 AM".
+ */
+fun formatRelativeTimestamp(
+    epochMs: Long,
+    nowMs: Long = System.currentTimeMillis()
+): String {
+    val todayStart = startOfTodayEpochMs(nowMs)
+    val yesterdayStart = Calendar.getInstance().apply {
+        timeInMillis = todayStart
+        add(Calendar.DAY_OF_YEAR, -1)
+    }.timeInMillis
+
+    val date = Date(epochMs)
+    val timeFormat = SimpleDateFormat("h:mm a", Locale.US)
+    return when {
+        epochMs >= todayStart -> "today ${timeFormat.format(date)}"
+        epochMs >= yesterdayStart -> "yesterday ${timeFormat.format(date)}"
+        else -> SimpleDateFormat("MMM d, h:mm a", Locale.US).format(date)
+    }
+}
+
+/**
+ * Formats [epochMs] relative to [nowMs] as section header "TODAY", "YESTERDAY", or "NOV 18".
+ */
+fun formatDayGroup(
+    epochMs: Long,
+    nowMs: Long = System.currentTimeMillis()
+): String {
+    val todayStart = startOfTodayEpochMs(nowMs)
+    val yesterdayStart = Calendar.getInstance().apply {
+        timeInMillis = todayStart
+        add(Calendar.DAY_OF_YEAR, -1)
+    }.timeInMillis
+
+    return when {
+        epochMs >= todayStart -> "TODAY"
+        epochMs >= yesterdayStart -> "YESTERDAY"
+        else -> SimpleDateFormat("MMM d", Locale.US).format(Date(epochMs)).uppercase(Locale.US)
+    }
+}

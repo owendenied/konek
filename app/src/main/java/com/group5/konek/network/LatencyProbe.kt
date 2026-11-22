@@ -30,6 +30,17 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
+ * Live per-request progress emitted during [LatencyProbe.runProbe] to drive the real-time RTT
+ * sparkline and Koni probe progress animation.
+ */
+data class ProbeStep(
+    val completedRequests: Int,
+    val totalRequests: Int = LatencyProbe.TOTAL_REQUESTS,
+    val lastRttMs: Int?,
+    val rttHistory: List<Int>
+)
+
+/**
  * Outcome returned by [LatencyProbe.runProbe].
  */
 sealed class ProbeOutcome {
@@ -63,11 +74,13 @@ class LatencyProbe(
     /**
      * Runs up to 10 HTTPS GET requests ~300 ms apart within a 6000 ms timeout.
      *
-     * Request #1 warms up DNS/TCP/TLS and is excluded from median latency and jitter per
-     * Proposal Part 3B. Aborts immediately with [ProbeOutcome.Interrupted] if a vertical handoff
-     * is detected mid-probe.
+     * Emits a [ProbeStep] after each completed request (`1..10`) with the latest RTT sample and
+     * accumulated `rttHistory` for the live sparkline. Request #1 warms up DNS/TCP/TLS and is
+     * excluded from the final median latency and RFC 3550 jitter calculation per Proposal Part 3B.
+     * Aborts immediately with [ProbeOutcome.Interrupted] if a vertical handoff is detected
+     * mid-probe.
      */
-    suspend fun runProbe(onProgress: (Int) -> Unit = {}): ProbeOutcome =
+    suspend fun runProbe(onProgress: (ProbeStep) -> Unit = {}): ProbeOutcome =
         withContext(Dispatchers.IO) {
             val initialSnapshot = networkReader.readSnapshot()
             if (!initialSnapshot.isConnected || !initialSnapshot.hasInternet) {
@@ -80,6 +93,7 @@ class LatencyProbe(
             val startRx = TrafficStats.getUidRxBytes(uid)
             val startTx = TrafficStats.getUidTxBytes(uid)
 
+            val allRttHistory = mutableListOf<Int>()
             val measuredRtts = mutableListOf<Int>()
             var warmupRtt: Int? = null
             var failedCount = 0
@@ -95,7 +109,6 @@ class LatencyProbe(
                         withTimeoutOrNull(TOTAL_PROBE_TIMEOUT_MS) {
                             for (requestIndex in 1..TOTAL_REQUESTS) {
                                 currentCoroutineContext().ensureActive()
-                                onProgress(requestIndex)
                                 attemptsMade = requestIndex
 
                                 val result = if (requestIndex == 1) {
@@ -122,6 +135,7 @@ class LatencyProbe(
                                 }
 
                                 if (result.rttMs != null) {
+                                    allRttHistory.add(result.rttMs)
                                     if (requestIndex == 1) {
                                         warmupRtt = result.rttMs
                                     } else {
@@ -130,6 +144,15 @@ class LatencyProbe(
                                 } else {
                                     failedCount++
                                 }
+
+                                onProgress(
+                                    ProbeStep(
+                                        completedRequests = requestIndex,
+                                        totalRequests = TOTAL_REQUESTS,
+                                        lastRttMs = result.rttMs,
+                                        rttHistory = allRttHistory.toList()
+                                    )
+                                )
 
                                 if (requestIndex < TOTAL_REQUESTS) {
                                     delay(INTER_REQUEST_DELAY_MS)
