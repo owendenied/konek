@@ -68,7 +68,7 @@ Konek has four performance targets. They were measured on a TECNO CN7c running A
 |---|---|---|---|
 | R1 | Result in 6 s or less, 10 of 10 checks | Wi-Fi 10/10 (median 3170.5 ms, max 3203 ms). Mobile LTE 10/10 (median 3880 ms, max 5265 ms). | Pass |
 | R2 | 20 KB or less per check | Wi-Fi 10/10 (mean 5.57 KB, max 10.2 KB). Mobile 10/10 (mean 4.47 KB, max 6.5 KB). Kernel counters read 45.1 KB for the mobile run, against 44.7 KB in the app. | Pass |
-| R3 | Handoff logged within 2 s in at least 9 of 10 trials | Measured from Android's default-network change: Wi-Fi to mobile 10/10 (35 to 82 ms), mobile to Wi-Fi 10/10 (-37 to -11 ms). A check running during a switch stopped after 1111 ms, marked INTERRUPTED and not scored. | Pass |
+| R3 | Handoff logged within 2 s in at least 9 of 10 trials | Measured from Android's default-network change: Wi-Fi to mobile 10/10 (35 to 82 ms), mobile to Wi-Fi 10/10 (11 to 37 ms before Android's own log line, because Konek reacts to the callback first). A check running during a switch stopped after 1111 ms, marked INTERRUPTED and not scored. | Pass |
 | R4 | Hot and Cold updates within 3 s and uses no data | No data: 0 bytes in and out over 63 s on Wi-Fi and 61 s on LTE. Update rate: failed as first measured (the reading stayed the same for up to 56.5 s). After the fix, 20 of 20 paired samples over 61.4 s matched Android's own RSSI, and the counters again read 0 bytes. | Pass after fix |
 
 Timed from the adb command instead of Android's switch, mobile to Wi-Fi reads 2774 to 3034 ms, because Android takes about 3 seconds to bring Wi-Fi up and validate it before making it the default. `RESULTS.md` covers this and the tests that still need someone to walk with the phone.

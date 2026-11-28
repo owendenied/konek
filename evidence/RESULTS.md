@@ -84,7 +84,7 @@ Wi-Fi 2.4 GHz, Online quiz, 23:38:
 - Share opens the Android share sheet with a text summary.
 - Save this spot with new building "Main Building" and spot "Room 304" saved it. Spots now lists "#1 Best spot, Room 304, 90/100" under Main Building.
 - History shows the rows with time, latency, KB and duration. The row label is the score and grade (for example "90 Good"), not the word "Finished" that the test plan's T1 expects.
-- Screens: `01_check_idle.png`, `02_checking.png` (request 4 of 10), `03_result_quiz_wifi.png`, `03c_result_quiz_wifi_lower.png`, `04_metrics_explainer.png`, `04b_share_sheet.png`, `07c_save_sheet_filled.png`, `08_spots.png`, `10_history.png`, `10b_history_list.png`.
+- Screens: `01_check_idle.png`, `02_checking.png` (request 4 of 10), `03_result_quiz_wifi.png`, `03c_result_quiz_wifi_lower.png`, `04_metrics_explainer.png`, `04b_share_sheet.png`, `07c_save_sheet_filled.png` (kept out of the repo), `08_spots.png` (kept out of the repo), `10_history.png`, `10b_history_list.png`.
 
 Verdict: Pass on Wi-Fi for all 7 steps. On mobile data steps 1 to 4 were done; the save, Spots and History steps were not repeated on mobile data.
 The test plan's stopwatch cross-check (3 checks timed by hand from tap to Result) was not run; it needs a person with a stopwatch.
@@ -196,7 +196,7 @@ Spots and History stayed viewable offline (opened during these tests).
 - building "Home" and a name of three spaces,
 - new building "Main Building" and a name of three spaces.
 
-It became enabled only with "Main Building" and "Room 304". Pass. Screens: `07a_save_sheet_empty.png`, `07b_save_sheet_blank_name_disabled.png`, `07c_save_sheet_filled.png`.
+It became enabled only with "Main Building" and "Room 304". Pass. Screens: `07a_save_sheet_empty.png`, `07b_save_sheet_blank_name_disabled.png`, `07c_save_sheet_filled.png` (kept out of the repo).
 
 (b) Permissions revoked (`pm revoke` for ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, READ_PHONE_STATE), app reopened:
 - Network tab still showed Wi-Fi RSSI -45 dBm, band 5 GHz, link 480 Mbps, and mobile RSRP -129 dBm.
@@ -231,7 +231,7 @@ Not run. Needs a person at 10 spot/network combinations, each with a 1-minute vi
    - Hot and Cold on LTE: -125 to -129.
    The app may read different SIMs or different cell entries in different places. Not investigated further.
 4. History header counts include trial rows ("25 checks · 25 today", average score 77) while the list says "Trial runs only show under Trials" (`10_history.png`).
-5. Spot timestamp shows the save time (11:41 PM), not the check time (11:38 PM) (`08_spots.png`).
+5. Spot timestamp shows the save time (11:41 PM), not the check time (11:38 PM) (`08_spots.png` (kept out of the repo)).
 6. In this OEM's Quick Settings layout the Konek tile shows only a Wi-Fi glyph with no visible label. It looks like the system Wi-Fi tile (`20_quick_settings_tile.png`, first tile in the row of circles).
 7. Tapping the tile during a Test lab run moves Konek to the Check tab, away from the Test lab screen that says "keep this screen open". The run still finished.
 8. The phone moved from the 2.4 GHz SSID to the 5 GHz SSID on its own after the handoff cycles. Tests after 23:50 ran on 5 GHz.
