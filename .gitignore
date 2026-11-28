@@ -1,16 +1,18 @@
-# Gradle & Android Studio
+# Gradle
 .gradle/
-.idea/
-.kotlin/
-local.properties
-*.iml
 build/
-app/build/
+.kotlin/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+local.properties
 captures/
 .cxx/
 .externalNativeBuild/
+.navigation/
 
-# Build outputs & signing
+# Build outputs and signing
 *.apk
 *.aab
 *.ap_
@@ -18,10 +20,20 @@ captures/
 *.keystore
 *.jks
 
-# OS & editor artifacts
+# Rive CLI output
+rive/koni/build/
+
+# OS and editor files
 .DS_Store
 Thumbs.db
 *.log
 
+# Paparazzi videos (only the recorded images are kept)
+app/src/test/snapshots/videos/
+
 # Screenshots that show a personal Wi-Fi name or contacts
 evidence/private/
+
+# Local working documents (Word and PDF files at the repository root)
+/*.docx
+/*.pdf

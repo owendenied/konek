@@ -6,7 +6,7 @@ Code: `ui/theme/KonekColors.kt`, `ui/theme/Theme.kt`, `ui/theme/Type.kt`, `ui/co
 
 ## Principles
 
-1. **Verdict first.** Every result leads with a plain sentence for the activity the student picked ("Good for your online quiz"), then the number, then the evidence.
+1. **Verdict first.** Every result leads with a plain sentence for the activity the user picked ("Good for your online quiz"), then the number, then the evidence.
 2. **One primary action per screen.** Orange 56dp pill (`KonekPrimaryButton`). Everything else is tonal (`KonekSecondaryButton`) or text.
 3. **Tonal layers, no borders.** Separation comes from `background` → `surface` → `surfaceHigh` tone steps. Never wrap a card in a 1dp border. Never nest cards.
 4. **Light and dark are both first-class.** Read colors only from `KonekTheme.colors` (or `MaterialTheme.colorScheme`). No raw hex in screens.
@@ -42,11 +42,11 @@ display (64/48/36, ExtraBold, tabular): score and dBm numerals · headlineLarge 
 
 ## Motion (`KonekMotion.kt`)
 
-Ease-out `cubic(0.23, 1, 0.32, 1)` for entrances and presses; ease-in-out `cubic(0.77, 0, 0.175, 1)` for on-screen morphs. Press scale 0.96 (never below 0.95). UI transitions 160–240ms. One authored moment per screen: the result's verdict field rising in, the probe bars filling, the thermal field warming. Respect `isReducedMotionEnabled()` with crossfades. No looping decoration next to the primary button.
+Ease-out `cubic(0.23, 1, 0.32, 1)` for entrances and presses; ease-in-out `cubic(0.77, 0, 0.175, 1)` for on-screen morphs. Press scale 0.96 (never below 0.95). UI transitions run 160 to 240 ms. One authored moment per screen: the result's verdict field rising in, the probe bars filling, the thermal field warming. Respect `isReducedMotionEnabled()` with crossfades. No looping decoration next to the primary button.
 
 ## Navigation
 
-Material 3 `NavigationBar`, four destinations: **Check**, **Spots**, **History**, **Network**. Sub-screens (Switch Log, Trials) get a `KonekTopBar` with back; system Back always works.
+Material 3 `NavigationBar`, four destinations: **Check**, **Spots**, **History**, **Network**. Sub-screens (Switch log, Test lab) get a `KonekTopBar` with back; system Back always works.
 
 ## Refused
 

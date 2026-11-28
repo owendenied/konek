@@ -1,189 +1,196 @@
-# Konek: Connection Quality Checker for Wi-Fi and Mobile Data
+<img src="docs/brand/koni_app_icon.png" width="72" align="right" alt="Konek app icon">
 
+# Konek
 
-Konek is an Android app built with **Kotlin**, **Jetpack Compose**, **Room**, **OkHttp**, and **Rive**. It tells students in plain terms whether their current Wi-Fi or prepaid mobile data connection is **Good**, **Fair**, or **Poor** for a specific activity, before they start an online quiz, a video class, or an LMS submission.
+Konek tells you, before you start, whether your Wi-Fi or mobile data is Good, Fair or Poor for what you are about to do. A check takes about 5 seconds and uses under 20 KB.
 
----
+[![Android CI](https://github.com/owendenied/konek/actions/workflows/android.yml/badge.svg)](https://github.com/owendenied/konek/actions/workflows/android.yml)
+![minSdk 26](https://img.shields.io/badge/minSdk-26-3DDC84?logo=android&logoColor=white)
+![targetSdk 35](https://img.shields.io/badge/targetSdk-35-3DDC84?logo=android&logoColor=white)
+![Kotlin 2.0.21](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white)
 
----
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/check.png" width="200" alt="Check screen with the activity picker"><br>Pick an activity</td>
+    <td align="center"><img src="docs/screenshots/result.png" width="200" alt="Result screen showing Good for your online quiz, 90 out of 100"><br>Get a verdict</td>
+    <td align="center"><img src="docs/screenshots/hot-and-cold.png" width="200" alt="Hot and Cold signal meter at -43 dBm"><br>Find a stronger spot</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/switch-log.png" width="200" alt="Switch log listing Wi-Fi and mobile data handoffs"><br>Switch log</td>
+    <td align="center"><img src="docs/screenshots/test-lab.png" width="200" alt="Test lab showing 10 of 10 checks under 6 seconds and under 20 KB"><br>Test lab</td>
+    <td align="center"><img src="docs/screenshots/dark-result.png" width="200" alt="Result screen in the dark theme"><br>Dark theme</td>
+  </tr>
+</table>
 
-## What the App Does
+Screenshots from a TECNO CN7c running Android 16.
 
-Konek has four tabs in a Material 3 bottom navigation bar: **Check**, **Spots**, **History**, and **Network**.
+## What it does
 
-| Where | Feature |
-|---|---|
-| **Check** | Pick one of five activities (Chat, Quiz, Video, Games, Upload) and tap Check. In about 5 seconds Konek shows a verdict for that activity ("Good for your online quiz"), a score from 0 to 100, Good / Fair / Poor for all five activities, and the measured latency, jitter, and lost requests. **What do these numbers mean?** opens a sheet that explains the metrics. The share button sends a plain-text summary through the Android share sheet. Recovery states cover No connection (airplane mode, radios off, no signal), No internet (not validated, or a captive portal), Network switched, and Error. |
-| **Spots** | Save a Fair or Good result under a building and spot name. Spots are ranked per building for the chosen activity (grade, then score, then latency). When a spot was measured on both networks, an advice card says whether Wi-Fi or mobile data is better there. |
-| **History** | Every check where the probe ran (finished, interrupted, no internet, error), with its duration and KB used. The list is grouped by day and has filters (All, Wi-Fi, Mobile data, Trials), summary tiles, a score trend chart, delete and clear, and **CSV export** through the share sheet. Trial rows are left out of the summary. |
-| **Network** | Live readings that use no data (Wi-Fi RSSI, band, link speed, standard, and SSID, the mobile network type and RSRP, and the IP address), the last check, the **Switch log**, the **Test lab**, optional-permission chips, and App & data settings (replay onboarding, clear spots, switch log, or history). |
-| **Hot and Cold** | Opened from Result or Spots. A signal meter that uses no data and polls every 1 s while you walk. |
-| **Test lab** | Network > Test lab runs 5, 10, or 20 checks back to back. It reports the R1 (6 s or less) and R2 (20 KB or less) pass counts, the median, fastest, and slowest time, the average and highest KB, and a per-trial table. **Share report** sends a CSV file and a text summary. |
-| **Outside the app** | A **Quick Settings tile** shows the current connection ("Wi-Fi · -58 dBm", "Mobile · LTE", "Offline") and starts a check when tapped. A static **launcher shortcut** ("Check connection") does the same. |
+Speed test apps answer "how fast is this connection?" and spend megabytes doing it. Konek answers a narrower question: "will my video call, online quiz or upload work here, right now?" You pick the activity, tap Check, and get a plain answer such as "Good for your online quiz", a score from 0 to 100, and a grade for each of the five activities. The check costs a few kilobytes, so it is cheap to run on prepaid mobile data.
 
----
+## Features
 
-## How Konek Meets the Communication Requirements (R1 to R4)
+- Checks for five activities: messaging, online quiz, video call, mobile games and uploading a file.
+- A result screen with the verdict, a 0 to 100 score, the measured latency, jitter and lost requests, and a short explainer for each number.
+- Clear states for airplane mode, radios off, no internet (including captive portals), a network switch during a check, and errors. When the phone is offline, nothing is sent.
+- Spots: save a result under a building and spot name, see spots ranked for the chosen activity, and get advice when a spot was measured on both Wi-Fi and mobile data.
+- History: every check grouped by day, with filters, a score trend chart and CSV export.
+- Network tab: live Wi-Fi and mobile readings that use no data (RSSI, band, link speed, network type, RSRP, IP address).
+- Hot and Cold: a signal meter that uses no data, for walking toward a better spot.
+- Switch log: every change between Wi-Fi and mobile data, with old and new IP and the gap.
+- Test lab: run 5, 10 or 20 checks back to back and see how many met the time and data targets, with a shareable CSV report.
+- A Quick Settings tile and a launcher shortcut that start a check from outside the app.
+- Light and dark themes, and Koni, an animated mascot that reacts to the result.
 
-| ID | Requirement | Measurable Target | Implementation in Konek |
+## How a check works
+
+`LatencyProbe` sends 10 HTTPS `GET` requests, 300 ms apart, to `https://connectivitycheck.gstatic.com/generate_204`. If the first request fails it switches to `https://clients3.google.com/generate_204`. Each request has a 2 second timeout and the whole check is capped at 6 seconds.
+
+The first request opens DNS, TCP and TLS, so it is treated as a warm-up and left out of the statistics. From the remaining samples Konek takes the median round-trip time as latency, the mean difference between consecutive round trips as jitter (a simplified form of the RFC 3550 idea), and the number of failed requests as loss. `ScoringEngine` grades each activity against its own thresholds; a video call needs 150 ms or less with 40 ms jitter or less and no loss to be Good, while messaging tolerates 250 ms. The upload grade is marked as an estimate because Konek does not run a bandwidth test.
+
+Konek measures the data each check uses. It reads `TrafficStats.getUidRxBytes` and `getUidTxBytes` for its own UID before and after the probe and stores the difference. If the phone reports `TrafficStats.UNSUPPORTED`, a fixed estimate is used instead.
+
+A check stays under 20 KB because each reply is an empty `HTTP 204`. One shared `OkHttpClient` keeps the connection pooled (`ConnectionPool(2, 60s)`), sends `Cache-Control: no-store` and does not follow redirects. On the test phone, a check on a fresh connection used 10.2 KB including the TLS handshake, and checks that reused the connection used about 5 KB.
+
+### Hot and Cold
+
+Hot and Cold reads the radio every second and sends nothing. Wi-Fi RSSI comes from `WifiManager.connectionInfo`, and mobile RSRP comes from the SIM that carries mobile data. `HotColdTracker` maps -100 to -40 dBm onto a 10-segment meter, labels the reading Cold (below -78 dBm), Warm (-78 to -66 dBm) or Hot (-65 dBm and up), shows whether the signal is getting stronger or weaker, and gives a short haptic pulse at a new peak.
+
+### Handoff detection
+
+`NetworkSwitchMonitor` listens with `ConnectivityManager.registerDefaultNetworkCallback` while the app is open. It logs only real transport changes (Wi-Fi to mobile data or back), with the old and new network, the old and new IP address, and the gap between losing one network and gaining the other. If a check is running when the network changes, the probe cancels the request in flight and the check ends without a score, so numbers from two different networks are never mixed. Its switch log entry is marked "Check interrupted". A switch with no measurable gap is marked "Seamless".
+
+## Performance targets and measured results
+
+Konek has four performance targets. They were measured on a TECNO CN7c running Android 16 (API 36), over adb, on 2026-11-28 and 2026-11-29. The method, raw data and screenshots for every number are in [`evidence/RESULTS.md`](evidence/RESULTS.md).
+
+| | Target | Measured on the device | Verdict |
 |---|---|---|---|
-| **R1** | Fast check result | `<= 6 seconds` in 10/10 runs | `LatencyProbe.kt` sends up to 10 HTTPS `GET` requests `300 ms` apart inside `withTimeoutOrNull(6000L)` to `https://connectivitycheck.gstatic.com/generate_204`, with `https://clients3.google.com/generate_204` as the fallback if request 1 fails. Each request has a `2 s` call timeout. Request 1 warms up DNS, TCP, and TLS and is left out of the median latency and jitter. Each check's duration is measured on `SystemClock.elapsedRealtime()` and stored in `check_history.durationMs`. The **Test lab** counts R1 passes, and a failed check never passes. |
-| **R2** | Minimal mobile data usage | `<= 20 KB` per check | One shared `OkHttpClient` with `ConnectionPool(2, 60s)`, `Cache-Control: no-store`, and `followRedirects(false)`, expecting empty `HTTP 204` replies. Data used is the `TrafficStats.getUidRxBytes` + `getUidTxBytes` change for Konek's UID across the probe. If the phone reports `TrafficStats.UNSUPPORTED`, a fixed estimate is used instead. The `NetworkReader` pre-check sends nothing (`0 KB`) when the phone is offline or the network is not validated. The value is stored as `check_history.dataUsedKb`, and the Test lab counts R2 passes. |
-| **R3** | Vertical handoff detection and Switch Log | Recorded within `2 seconds` in >= 9/10 trials | `NetworkSwitchMonitor.kt` uses `ConnectivityManager.registerDefaultNetworkCallback` while the app runs. Only a change of transport (`Wi-Fi ↔ Mobile data`) is logged, with the old and new network, the old and new IP (`LinkProperties.linkAddresses`), the gap in seconds (`onLost` to `onAvailable`, 0.1 s resolution), and a badge (`Check interrupted` or `Seamless`) in `switch_logs`. A running probe watches `probeInterrupt`, cancels the call in flight, and returns `ProbeOutcome.Interrupted`, so metrics from two networks are never scored. |
-| **R4** | Hot and Cold signal meter with no data use | Updates `<= 3s`, `0` mobile data | `KonekViewModel` polls `NetworkReader` every `1.0 s` and sends no packets. Wi-Fi RSSI comes from `WifiManager.connectionInfo`, and cellular RSRP comes from the SIM that carries mobile data. `HotColdTracker.kt` maps RSSI or RSRP from `-100 dBm .. -40 dBm` to `1..10` segments and `0..100` for Koni. It tracks `SignalTrend` (±2 dB) and the session peak (`isNewPeak` haptic pulse), and it classifies `COLD` (`< -78 dBm`), `WARM` (`-78..-66 dBm`), and `HOT` (`>= -65 dBm`). |
+| R1 | Result in 6 s or less, 10 of 10 checks | Wi-Fi 10/10 (median 3170.5 ms, max 3203 ms). Mobile LTE 10/10 (median 3880 ms, max 5265 ms). | Pass |
+| R2 | 20 KB or less per check | Wi-Fi 10/10 (mean 5.57 KB, max 10.2 KB). Mobile 10/10 (mean 4.47 KB, max 6.5 KB). Kernel counters read 45.1 KB for the mobile run, against 44.7 KB in the app. | Pass |
+| R3 | Handoff logged within 2 s in at least 9 of 10 trials | Measured from Android's default-network change: Wi-Fi to mobile 10/10 (35 to 82 ms), mobile to Wi-Fi 10/10 (-37 to -11 ms). A check running during a switch stopped after 1111 ms, marked INTERRUPTED and not scored. | Pass |
+| R4 | Hot and Cold updates within 3 s and uses no data | No data: 0 bytes in and out over 63 s on Wi-Fi and 61 s on LTE. Update rate: failed as first measured (the reading stayed the same for up to 56.5 s). After the fix, 20 of 20 paired samples over 61.4 s matched Android's own RSSI, and the counters again read 0 bytes. | Pass after fix |
 
-Measurement notes: jitter is the mean absolute difference between consecutive round-trip times. This is a simplified form of the RFC 3550 idea and not RTP's smoothed estimator. The *Submit a file* grade is an estimate, because Konek does not run a bandwidth test (to save prepaid data).
+Timed from the adb command instead of Android's switch, mobile to Wi-Fi reads 2774 to 3034 ms, because Android takes about 3 seconds to bring Wi-Fi up and validate it before making it the default. `RESULTS.md` covers this and the tests that still need someone to walk with the phone.
 
----
+## Architecture
 
-## Testing on a Real Phone
+Konek is a single-activity Compose app using MVVM. Screens observe `StateFlow`s from one `KonekViewModel`, which calls into three lower layers.
 
-We tested Konek on 2026-11-28 to 2026-11-29 on a **TECNO CN7c** running **Android 16 (API 36)**. The phone used a home router (2.4 GHz, later 5 GHz, both Wi-Fi 6) and dual SIM (Globe and Smart, LTE, with mobile data on Smart and a weak signal). It stayed still on a desk, and the tests were driven and logged over adb. The raw numbers, the method for each test, and every CSV, log, and screenshot are in [`evidence/RESULTS.md`](evidence/RESULTS.md).
+```text
+ui/        Compose screens, components, theme          observe StateFlow
+  └─ KonekViewModel   check state machine, Test lab runner, Hot and Cold loop
+domain/    ScoringEngine, HotColdTracker, models       plain Kotlin, unit tested
+network/   NetworkReader, LatencyProbe, NetworkSwitchMonitor
+data/      Room database (spots, switch log, check history), repository, CSV export
+system/    Quick Settings tile
+```
 
-| Req | Result on the test phone | Verdict |
+A check runs like this: `NetworkReader` takes a snapshot that uses no data and stops early if the phone is offline. `LatencyProbe` runs the 10 requests and reports progress after each one. `ScoringEngine` grades the result. The ViewModel writes a row to `check_history` and moves the screen to the result.
+
+The Room database is at version 3, with the schema exported to `app/schemas/`. It starts empty.
+
+## Tech stack
+
+| | Version |
+|---|---|
+| Kotlin | 2.0.21 (KSP 2.0.21-1.0.27) |
+| Android Gradle Plugin | 8.7.3, Gradle 8.14.3 |
+| Jetpack Compose | BOM 2024.10.01, Material 3, Navigation Compose 2.8.4 |
+| Lifecycle | 2.8.7 |
+| Room | 2.6.1 |
+| OkHttp | 4.12.0 |
+| Kotlin Coroutines | 1.9.0 |
+| Rive Android | 9.12.0 |
+| Paparazzi | 1.3.5 |
+| JUnit | 4.13.2 |
+
+Versions are managed in [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
+
+## Permissions and privacy
+
+All data stays on the phone. There are no accounts, no server and no analytics. `android:allowBackup="false"` keeps app data out of Android cloud backup. Data leaves the device only when you tap Share or Export.
+
+| Permission | Used for | If denied |
 |---|---|---|
-| **R1** | Wi-Fi 10/10 within 6 s (median 3170.5 ms, slowest 3203 ms). Mobile data 10/10 (median 3880 ms, slowest 5265 ms). | Pass |
-| **R2** | Wi-Fi 10/10 at 20 KB or less (mean 5.57 KB, highest 10.2 KB). Mobile data 10/10 (mean 4.47 KB, highest 6.5 KB). Android's per-app counter read 45.1 KB for the mobile run, against 44.7 KB in the app. | Pass |
-| **R3** | 20/20 switches logged within 82 ms of Android's default-network switch. A check that ran into a switch stopped at 1111 ms, marked INTERRUPTED and not scored. | Pass |
-| **R4** zero data | 0 bytes in and out for Konek's UID over about 60 s on Wi-Fi and 60 s on LTE. | Pass |
-| **R4** update rate | Failed as first measured. On Wi-Fi the meter stayed at -47 dBm for 56.5 s while Android's RSSI changed 12 times. The cause was the copy of `WifiInfo` inside `NetworkCapabilities`, which Android re-sends only when the signal level changes. RSSI is now read from `WifiManager.connectionInfo` on each poll. | Fixed in code, retest pending |
+| `INTERNET` | The HTTPS probe | Granted at install |
+| `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` | Active network, validation, IP address, network callbacks, Wi-Fi RSSI, band and link speed | Granted at install |
+| `READ_PHONE_STATE` (optional) | Mobile network type (LTE, 5G) and the mobile data setting | The network type row shows a "Grant permission" chip. Checks, scoring, RSRP on Android 10+ and Hot and Cold still work. |
+| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` (optional) | Android shows the Wi-Fi name only with location. On Android 8 and 9, mobile signal also needs it. | The Wi-Fi name row shows a "Grant permission" chip. On Android 8 and 9 mobile signal may show N/A. |
 
-The device test also found these problems. Each one is fixed in code, and none has been retested on the phone yet:
+Onboarding asks for the optional permissions once and can be skipped with "Maybe later". They can be granted later from the Network tab.
 
-- On a dual-SIM phone, RSRP was read from the default (voice) SIM instead of the data SIM.
-- The History header counted trial rows ("25 checks") while the list hid them.
-- A saved spot showed the time it was saved instead of the time of the check.
-- The Quick Settings tile used a Wi-Fi glyph and looked like the system Wi-Fi tile on phones that hide tile labels. It now uses a gauge icon.
-- Tapping the tile during a Test lab run moved the app to the Check tab. The screen now changes only when a check actually starts.
+## Build and run
 
-Not run yet: the walking parts of the Hot and Cold test, the grade accuracy test with real video calls and uploads, a captive portal, "Maybe later" in onboarding, and a stopwatch cross-check of the check time.
+You need Android Studio with Android SDK 35. The Gradle daemon is pinned to JDK 21 in `gradle/gradle-daemon-jvm.properties`; if JDK 21 is missing, Gradle downloads it through the Foojay resolver.
 
----
+1. Clone the repository and open the folder in Android Studio (File > Open). Let Gradle sync.
+2. Build a debug APK:
 
-## Architecture (MVVM + Room v3 + Jetpack Compose + Rive)
+   ```sh
+   ./gradlew assembleDebug
+   ```
 
-- **UI layer (`ui/`)**
-  - `MainActivity.kt`: the single activity. It holds the launch splash, onboarding, the 4-tab `NavigationBar`, Hot and Cold, and the Switch log and Test lab sub-screens. It handles the `konek.start_check` extra from the tile and shortcut (`LaunchRequests.kt`), and it changes the screen only when a check actually starts.
-  - Screens: `CheckScreen.kt` + `screens/check/` (`CheckIdleChecking.kt`, `CheckResult.kt`, `MetricsExplainer.kt`, `CheckRecoveryStates.kt`, `SaveSpotSheet.kt`, `CheckParts.kt`), `MySpotsScreen.kt`, `HistoryScreen.kt`, `DetailsScreen.kt` (the **Network** tab), `SwitchLogScreen.kt`, `TrialsScreen.kt` (Test lab), `HotAndColdScreen.kt`, `OnboardingScreen.kt` (3 pages and the runtime request for `READ_PHONE_STATE` and `ACCESS_FINE_LOCATION`), and `LaunchSplashScreen.kt`.
-  - `KonekViewModel.kt`: the `CheckState` machine (`Idle`, `Checking`, `Result`, `NoInternet`, `NoConnection`, `Switched`, `Error`), the trial runner (`TrialState`: `Idle` → `Running` → `Done`, trials 1.5 s apart), the 1 s Hot and Cold loop, the history and spot flows, and SharedPreferences for onboarding and the last check. A saved spot keeps the time of the check it came from.
-  - Components and theme: `components/KonekUi.kt`, `components/KonekMotion.kt`, `components/KoniAvatar.kt`, `theme/KonekColors.kt`, `theme/Theme.kt`, `theme/Type.kt`.
-- **Domain layer (`domain/`)**
-  - `ScoringEngine.kt`: grades the five activities (*Messaging*, *Online quiz*, *Video call*, *Mobile games*, *Submit a file (estimate)*) and computes the score from 0 to 100. Calibration examples: `48 ms, 9 ms jitter, 0/10 lost, -58 dBm` gives **82**, and `420 ms, 160 ms, 2/10, -82 dBm` gives **34**. It also writes the short Taglish banners.
-  - `HotColdTracker.kt`, `Models.kt` (activities, grades, `ProbeMetrics`, `NetworkSnapshot`, entities, date helpers), `History.kt` (`CheckRecordEntity`, `CheckOutcome`, `HistorySummary`, which leaves trial rows out), and `Trials.kt` (`Requirements` with R1 = 6000 ms and R2 = 20 KB, plus `TrialSummary` and `TrialMath`).
-- **Network layer (`network/`)**: `NetworkReader.kt` builds a snapshot that uses no data from ConnectivityManager, WifiManager (`connectionInfo` for RSSI, band, link speed, and standard), and a TelephonyManager bound to the active data subscription. `LatencyProbe.kt` and `NetworkSwitchMonitor.kt` complete the layer.
-- **Data layer (`data/`, Room database v3)**
-  - `KonekDatabase.kt`: `@Database(version = 3, exportSchema = true)` with `saved_spots`, `switch_logs`, and `check_history`. `MIGRATION_2_3` adds `check_history` and keeps existing spots and switch logs. Only development databases older than v2 (`fallbackToDestructiveMigrationFrom(1)`) and downgrades are reset. The exported schema is in `app/schemas/`. The database starts empty, with no demo rows.
-  - `SpotDao.kt`, `SwitchLogDao.kt`, `CheckHistoryDao.kt`, and `KonekRepository.kt` (spot upsert keyed by building + spot + network type, per-activity ranking, Wi-Fi vs mobile advice, today's switch count).
-  - `ShareHelpers.kt`: RFC 4180 CSV for the history and trial reports, the result share text, and share-sheet intents. CSV files go to `cacheDir/exports/` (deleted after 24 h) and are shared through the `FileProvider` declared in the manifest.
-- **System (`system/`)**: `KonekTileService.kt` (Quick Settings tile). The launcher shortcut is `res/xml/shortcuts.xml`.
+   On Windows use `gradlew.bat`. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+3. Install it on a phone running Android 8.0 or later with USB debugging on:
 
----
+   ```sh
+   adb install -r app/build/outputs/apk/debug/app-debug.apk
+   ```
 
-## Design System: "Signal field"
+Use a real phone. The emulator has no Wi-Fi or cellular radio, so signal readings, handoffs and data counters do not behave like a device.
 
-The UI follows the light and dark **"Signal field"** design system described in [DESIGN.md](DESIGN.md). The connection grade is shown as a full-width color field. Surfaces are tonal and have no borders, and each screen has one primary action. Text uses Plus Jakarta Sans with Material type roles only, and motion respects the reduced-motion setting. Colors come only from `KonekTheme.colors`, and both themes follow the system dark mode setting.
+## Tests
 
----
+```sh
+# JVM unit tests (scoring, Hot and Cold, spot ranking, Test lab math, history summary, CSV, tile text).
+# Also renders the Paparazzi snapshots without comparing them.
+./gradlew testDebugUnitTest
 
+# Compare every screen with the recorded images in app/src/test/snapshots/images
+./gradlew verifyPaparazziDebug
 
-Koni uses the official **Rive Android runtime** (`app.rive:rive-android:9.12.0`, started through `androidx.startup.InitializationProvider` in `AndroidManifest.xml`). `KoniAvatar.kt` also has a Jetpack Compose vector version, which is used in Android Studio previews (`LocalInspectionMode`) and whenever the Rive file cannot load.
+# Record the images again after an intended UI change
+./gradlew recordPaparazziDebug
+```
 
-- **Contract (`KoniRiveContract` in `KoniAvatar.kt`)**
-  - Raw resource `app/src/main/res/raw/koni.riv`, artboard `Koni`, state machine `KoniStateMachine`.
-  - Inputs: `mood` (Number `0..7`: `0`=Wave, `1`=Checking, `2`=Good, `3`=Fair, `4`=Poor, `5`=NoInternet, `6`=Switched, `7`=HotCold), `signalLevel` (Number `0..100`, from `HotColdTracker`), `probeProgress` (Number `0..100`, live probe progress), and `tap` (Trigger, fired with haptic feedback).
-- **Source files**: `rive/koni/scene.rml` (Rive CLI RML source) and `rive/koni/koni.rev` (editable Rive Editor file), compiled to `app/src/main/res/raw/koni.riv`.
-- **Rive CLI commands**
-  ```powershell
-  # Live preview of rive/koni/scene.rml
-  rive rive/koni
+The Paparazzi tests cover the main screens in light and dark themes. CI runs `testDebugUnitTest` and `assembleDebug` on every push and pull request to `main` and uploads the debug APK. Snapshot comparison runs locally only, since font rendering differs between operating systems.
 
-  # Verify the RML source
-  rive rive/koni --verify
-
-  # Publish compiled koni.riv to app/src/main/res/raw/ and update koni.rev
-  rive rive/koni --publish --output-dir=../../app/src/main/res/raw --rev=koni.rev
-  ```
-
----
-
-## Permissions and Data Protection
-
-| Permission | Why | If denied |
-|---|---|---|
-| `INTERNET` | HTTPS probe requests | (normal permission, granted at install) |
-| `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` | Active network, validated internet, IP, network callbacks, Wi-Fi RSSI, band, and link speed | (normal permissions, granted at install) |
-| `READ_PHONE_STATE` (optional) | Mobile network type (LTE / 5G) and the mobile-data switch | The Network type row shows a "Grant permission" chip. Checks, scoring, RSRP (Android 10+), and Hot and Cold still work. |
-| `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` (optional) | Android only reveals the Wi-Fi SSID with location. On Android 8 and 9 the cellular dBm comes from cell info, which also needs it. | The Wi-Fi name row shows a "Grant permission" chip. On Android 8 and 9 the cellular dBm may show N/A. |
-
-All data stays on the phone. There are no accounts, no server, and no analytics. `android:allowBackup="false"` keeps app data out of Android cloud backup. Data leaves the device only when the user taps Share or Export.
-
----
-
-## Project Structure
+## Project structure
 
 ```text
 konek/
+├── .github/workflows/android.yml   CI: unit tests and debug APK
 ├── app/
 │   ├── build.gradle.kts
+│   ├── schemas/app.konek.data.KonekDatabase/   exported Room schema
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml
+│       │   ├── java/app/konek/
 │       │   │   ├── MainActivity.kt
-│       │   │   ├── data/      CheckHistoryDao, KonekDatabase, KonekRepository, ShareHelpers, SpotDao, SwitchLogDao
-│       │   │   ├── domain/    History, HotColdTracker, Models, ScoringEngine, Trials
-│       │   │   ├── network/   LatencyProbe, NetworkReader, NetworkSwitchMonitor
+│       │   │   ├── data/      KonekDatabase, DAOs, KonekRepository, ShareHelpers
+│       │   │   ├── domain/    ScoringEngine, HotColdTracker, History, Trials, Models
+│       │   │   ├── network/   NetworkReader, LatencyProbe, NetworkSwitchMonitor
 │       │   │   ├── system/    KonekTileService
-│       │   │   └── ui/
-│       │   │       ├── KonekViewModel.kt, LaunchRequests.kt
-│       │   │       ├── components/  KonekMotion, KonekUi, KoniAvatar
-│       │   │       ├── screens/     CheckScreen, DetailsScreen (Network tab), HistoryScreen, HotAndColdScreen,
-│       │   │       │                LaunchSplashScreen, MySpotsScreen, OnboardingScreen, SwitchLogScreen, TrialsScreen
-│       │   │       │   └── check/   CheckIdleChecking, CheckParts, CheckRecoveryStates, CheckResult, MetricsExplainer, SaveSpotSheet
-│       │   │       └── theme/       KonekColors, Theme, Type
-│       │   └── res/
-│       │       ├── drawable/  koni_app_icon.png, koni_mini_logo.png, ic_tile_konek.xml, ic_shortcut_check.xml
-│       │       ├── font/      Plus Jakarta Sans (5 weights)
-│       │       ├── raw/koni.riv
-│       │       ├── values/, values-v31/
-│       │       └── xml/       shortcuts.xml, file_paths.xml
+│       │   │   └── ui/        KonekViewModel, LaunchRequests, components/, screens/, theme/
+│       │   └── res/           drawables, fonts, raw/koni.riv, xml/shortcuts.xml
 │       └── test/
-│           │                            CheckScreenSnapshotTest, AppScreensSnapshotTest, ScreenSnapshotTest (Paparazzi)
-│           └── snapshots/images/        recorded Paparazzi screenshots (light and dark)
-├── evidence/  RESULTS.md, data/ (CSV, logs), screens/ (phone screenshots), media/ (screen recording)
-├── gradle/  libs.versions.toml, gradle-daemon-jvm.properties, wrapper/
-├── rive/koni/  rive.yaml, scene.rml, koni.rev
-├── web-preview/index.html
+│           ├── java/app/konek/       unit tests and Paparazzi snapshot tests
+│           └── snapshots/images/     recorded snapshots
+├── docs/
+│   ├── brand/                app icon
+│   ├── screenshots/          README screenshots
+│   └── koni-animation.md     how the mascot is built in Rive
+├── evidence/                 device test results, raw data and screenshots
+├── gradle/                   version catalog, daemon JVM settings, wrapper
+├── rive/koni/                Rive source for the mascot (scene.rml, koni.rev)
+├── DESIGN.md                 design system
 └── build.gradle.kts, settings.gradle.kts, gradle.properties, gradlew, gradlew.bat
 ```
 
----
+## Design and mascot
 
-## Build, Install, and Test
+The UI follows the "Signal field" design system in [`DESIGN.md`](DESIGN.md): the grade fills a full-width color panel, surfaces are tonal with no borders, each screen has one primary action, and both themes follow the system setting.
 
-- **Requirements**: Android Studio with Android SDK 35 (`minSdk = 26`, `targetSdk = 35`), AGP `8.7.3`, Kotlin `2.0.21`, and the Gradle wrapper `8.14.3`. The Gradle daemon is pinned to JDK 21 (`gradle/gradle-daemon-jvm.properties`) and is downloaded automatically if it is missing.
-
-1. Open the cloned `konek` folder in Android Studio (**File > Open...**) and let Gradle sync.
-2. Build the debug APK:
-   ```powershell
-   .\gradlew.bat assembleDebug
-   # APK: app\build\outputs\apk\debug\app-debug.apk
-   ```
-3. Turn on USB debugging on an Android 8.0+ phone and install:
-   ```powershell
-   adb install -r app\build\outputs\apk\debug\app-debug.apk
-   ```
-4. **Optional permissions**: on the last onboarding page (*Before we start*), or later from **Network > Optional permissions**, grant `READ_PHONE_STATE` (LTE / 5G) and `ACCESS_FINE_LOCATION` (Wi-Fi SSID). Checks, RSSI and RSRP readings, and Hot and Cold work without them.
-5. **Evidence for R1 and R2**: Network > Test lab > 10 > *Start 10 trials*, keep the screen on, then *Share report*. History > Export saves every check as CSV. Real signal, handoff, and data readings need a real phone, because the emulator has no Wi-Fi or cellular radio.
-
-**Automated tests** (21 JVM unit tests and 51 Paparazzi screenshot tests):
-
-```powershell
-# JVM unit tests (scoring, Hot and Cold, ranking, trial math, History summary, CSV, tile text) and Paparazzi renders
-.\gradlew.bat testDebugUnitTest
-
-# Compare every screen with the recorded images in app/src/test/snapshots/images
-.\gradlew.bat verifyPaparazziDebug
-
-# Record the screenshots again after an intended UI change
-.\gradlew.bat recordPaparazziDebug
-```
+Koni is a Rive animation with an eight-mood state machine and a Compose fallback. [`docs/koni-animation.md`](docs/koni-animation.md) covers the RML source, the state machine inputs and the Rive CLI commands to preview and publish it.

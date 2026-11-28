@@ -2,9 +2,11 @@
 
 Session: 2026-11-28 23:22 to 2026-11-29 00:09, phone local time (UTC+8; the phone labels it "PST", Philippine Standard Time).
 Operator: run over adb from a Windows PC. The phone sat still on a desk, plugged into USB, the whole time. Nobody walked with it.
-There was one interruption. At about 23:26 adb lost the phone. The user re-authorized USB debugging and the session went on at 23:36. No measurement was running when it dropped. The mobile-data Test lab run had not started yet; it was run after reconnecting.
+There was one interruption. At about 23:26 adb lost the phone. USB debugging was authorized again on the phone and the session went on at 23:36. No measurement was running when it dropped. The mobile-data Test lab run had not started yet; it was run after reconnecting.
 
 All numbers below come from the app database (`konek.db`, pulled with `run-as`), the kernel per-uid byte counters, logcat, or uiautomator dumps. Nothing is estimated unless it says so.
+
+The app's application ID was changed to `app.konek` after this session. Package names in this file use the current ID. The raw logs in `data/` keep the ID that was installed at the time.
 
 ## Environment
 
@@ -13,7 +15,7 @@ All numbers below come from the app database (`konek.db`, pulled with `run-as`),
 | Phone | TECNO CN7c (Windows lists it as "TECNO CAMON 50 Ultra 5G"), serial 1648025632002915 |
 | Android | 16 (API 36) |
 | Build fingerprint | TECNO/CN7c-OP/TECNO-CN7c:16/BP2A.250605.031.A3/301600072:user/release-keys |
-| Konek | com.group5.konek, versionName 1.0, versionCode 1, debug build, lastUpdateTime 2026-11-28 23:13:19, uid 10325 |
+| Konek | app.konek, versionName 1.0, versionCode 1, debug build, lastUpdateTime 2026-11-28 23:13:19, uid 10325 |
 | Wi-Fi (tests 1, 4, 5) | 2.4 GHz, 2442 MHz, Wi-Fi 6 (11ax), RSSI -37 to -38 dBm, link 103 Mbps, WPA2 home router. SSID is in `data/ssid_note.txt`. |
 | Wi-Fi (tests 6 to 8) | After the handoff trials the phone joined the router's 5 GHz SSID by itself: 5500 MHz, Wi-Fi 6, RSSI -44 to -50 dBm, link 480 Mbps |
 | Mobile | Dual SIM: GLOBE (SIM 1) and SMART (SIM 2), both LTE. Default data SIM is SMART (subId 2). RSRP is weak: Network tab showed -123 to -133 dBm. Konek stored -97 to -101 dBm for the mobile trial rows and -133 for the single mobile check (see anomalies). |
@@ -28,6 +30,8 @@ The light theme was set for the main screenshots (`cmd uimode night no`). Dark t
 Pre-existing data: the database already had 3 check rows (one trial run at 23:15, before this session) and 1 saved spot ("Home / Near Desktop"). Nothing was deleted. Each CSV has a `recorded_in_this_session` column.
 
 ## Summary
+
+R1 to R4 are the app's performance targets: R1 check time, R2 data per check, R3 handoff logging, R4 the Hot and Cold meter.
 
 | Req | Target | Result | Verdict |
 |---|---|---|---|
@@ -79,11 +83,11 @@ Wi-Fi 2.4 GHz, Online quiz, 23:38:
 - "What do these numbers mean?" sheet opens with latency, jitter and lost explanations and the quiz thresholds.
 - Share opens the Android share sheet with a text summary.
 - Save this spot with new building "Main Building" and spot "Room 304" saved it. Spots now lists "#1 Best spot, Room 304, 90/100" under Main Building.
-- History shows the rows with time, latency, KB and duration. The row label is the score and grade (for example "90 Good"), not the word "Finished" that the doc's T1 expects.
+- History shows the rows with time, latency, KB and duration. The row label is the score and grade (for example "90 Good"), not the word "Finished" that the test plan's T1 expects.
 - Screens: `01_check_idle.png`, `02_checking.png` (request 4 of 10), `03_result_quiz_wifi.png`, `03c_result_quiz_wifi_lower.png`, `04_metrics_explainer.png`, `04b_share_sheet.png`, `07c_save_sheet_filled.png`, `08_spots.png`, `10_history.png`, `10b_history_list.png`.
 
 Verdict: Pass on Wi-Fi for all 7 steps. On mobile data steps 1 to 4 were done; the save, Spots and History steps were not repeated on mobile data.
-The doc's stopwatch cross-check (3 checks timed by hand from tap to Result) was not run; it needs a person with a stopwatch.
+The test plan's stopwatch cross-check (3 checks timed by hand from tap to Result) was not run; it needs a person with a stopwatch.
 
 ### T4 (R3): handoff detection, 10 cycles (20 events)
 
@@ -112,14 +116,14 @@ Results (n = 10 per direction; every event produced exactly one row, with the co
 - IPs: 192.168.1.26 or 192.168.1.28 (DHCP alternated) and 10.128.220.252.
 
 Verdict:
-- Measured from the OS default-network switch (the method in the brief): 20/20 events logged within 2 s. Pass.
-- Measured the way the doc's T4 is written (epochMs minus the time printed before the command): Wi-Fi->Mobile 10/10 Pass, Mobile->Wi-Fi 0/10. The 2.8 to 3.0 s in that direction is Android turning the Wi-Fi radio on, associating, getting DHCP and validating before Wi-Fi becomes the default. The OS default switch itself happened 2.8 to 3.0 s after the command, and Konek logged it within -37 to -11 ms of that.
-- The doc's T4 timing definition should be changed to time from the OS default switch, or the Mobile->Wi-Fi direction will always read about 3 s.
+- Measured from the OS default-network switch: 20/20 events logged within 2 s. Pass.
+- Measured the way the test plan's T4 is written (epochMs minus the time printed before the command): Wi-Fi->Mobile 10/10 Pass, Mobile->Wi-Fi 0/10. The 2.8 to 3.0 s in that direction is Android turning the Wi-Fi radio on, associating, getting DHCP and validating before Wi-Fi becomes the default. The OS default switch itself happened 2.8 to 3.0 s after the command, and Konek logged it within -37 to -11 ms of that.
+- The test plan's T4 timing definition should be changed to time from the OS default switch, or the Mobile->Wi-Fi direction will always read about 3 s.
 
 Extra switch rows outside the 10 cycles (from the network changes in the other tests): ids 1, 2 and 23 to 28. All are in `switch_logs.csv`.
 
 Files: `data/handoff_trials.csv`, `data/switch_logs.csv`, `data/r3_adb_command_times_raw.txt`, `data/r3_logcat_excerpt.txt` (SSID replaced by `<SSID>`), `data/r3_default_network_poller.log`, `screens/11_switch_log.png`, `screens/11b_switch_log_final.png`, `screens/11c_switch_log_check_interrupted.png`.
-In `r3_adb_command_times_raw.txt` the ON and WIFI_DEFAULT_SEEN lines all carry cycle number "1" because of a variable name clash in my helper script. Their order is correct, and `handoff_trials.csv` numbers the cycles correctly.
+In `r3_adb_command_times_raw.txt` the ON and WIFI_DEFAULT_SEEN lines all carry cycle number "1" because of a variable name clash in the helper script. Their order is correct, and `handoff_trials.csv` numbers the cycles correctly.
 
 ### T4 extra / T7d (R3): check running during a handoff
 
@@ -152,7 +156,7 @@ Mobile run (`hotcold_samples_mobile.csv`): 24 samples over 57.7 s. Displayed -12
 Verdict on update within 3 s: Fail as measured. The meter's loop runs every 1 s, but on Wi-Fi the number did not follow Android's RSSI changes for almost a minute.
 - Likely cause: NetworkReader prefers `NetworkCapabilities.transportInfo` (WifiInfo) on API 31+. Android refreshes that copy less often than its internal RSSI poll.
 - This was not confirmed in code at runtime.
-- A walking test is still needed for the doc's metric.
+- A walking test is still needed for the test plan's metric.
 - The recorded video can be checked frame by frame. No frame-extraction tool was available on this PC.
 
 Zero data (`r4_netstats_before_after.txt`):
@@ -162,7 +166,7 @@ Zero data (`r4_netstats_before_after.txt`):
 - Verdict: Pass.
 
 Screens: `13_hot_and_cold_wifi.png`, `13b_hot_and_cold_mobile.png`.
-Not run: T5(c) ranking at 1 m, 5 m and behind a wall, 10 walks. It needs the user to walk.
+Not run: T5(c) ranking at 1 m, 5 m and behind a wall, 10 walks. It needs someone to walk with the phone.
 
 ### T7: connectivity failures
 
@@ -178,7 +182,7 @@ Not run: T5(c) ranking at 1 m, 5 m and behind a wall, 10 walks. It needs the use
 - No History row was created.
 - Pass. Screens: `16_offline_radios_off_check_tab.png`, `17_no_connection_radios_off.png`.
 
-(c) Captive portal / Wi-Fi without internet: Not run. Needs the user to join a hotspot that has no upstream data; it cannot be simulated safely over adb.
+(c) Captive portal / Wi-Fi without internet: Not run. Needs someone to join a hotspot that has no upstream data; it cannot be simulated safely over adb.
 
 (d) Wi-Fi off mid-check: see "T4 extra" above. Pass.
 
@@ -196,7 +200,7 @@ It became enabled only with "Main Building" and "Room 304". Pass. Screens: `07a_
 
 (b) Permissions revoked (`pm revoke` for ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, READ_PHONE_STATE), app reopened:
 - Network tab still showed Wi-Fi RSSI -45 dBm, band 5 GHz, link 480 Mbps, and mobile RSRP -129 dBm.
-- "Wi-Fi name" and "Network type" each showed a "Grant permission" chip. The labels "Hidden (needs Location)" and "Needs Phone permission" that the doc expects were not in the UI dump; only the chip text was present.
+- "Wi-Fi name" and "Network type" each showed a "Grant permission" chip. The labels "Hidden (needs Location)" and "Needs Phone permission" that the test plan expects were not in the UI dump; only the chip text was present.
 - Tapping the chip opened Android's location permission dialog. It was dismissed with Back, not answered.
 - A Quiz check with no permissions worked: 89/100, 26 ms, 10.2 KB, 3170 ms.
 - Then `pm grant` for all three; `dumpsys package` shows granted=true with the original flags.
@@ -205,7 +209,7 @@ It became enabled only with "Main Building" and "Room 304". Pass. Screens: `07a_
 - Not run: choosing "Maybe later" in onboarding.
 
 (c) Quick Settings tile during a Test lab run:
-- Tile added with `cmd statusbar add-tile com.group5.konek/com.group5.konek.system.KonekTileService`. Its accessibility label was "Konek, Wi-Fi · -43 dBm. Tap to check your connection."
+- Tile added with `cmd statusbar add-tile app.konek/app.konek.system.KonekTileService`. Its accessibility label was "Konek, Wi-Fi · -43 dBm. Tap to check your connection."
 - Started a 5-trial run, opened Quick Settings, tapped the tile.
 - Konek came to the front on the Check tab with the snackbar "Trial run in progress. Cancel it to run a check."
 - The run carried on: 5/5 SUCCESS, trialRunId 1795881887549, durations 3034 to 3244 ms, 5.0 to 7.5 KB.
@@ -214,7 +218,7 @@ It became enabled only with "Main Building" and "Room 304". Pass. Screens: `07a_
 
 ### T6: grade accuracy
 
-Not run. Needs the user at 10 spot/network combinations, each with a 1-minute video call and a 5 MB upload graded by the group's rules.
+Not run. Needs a person at 10 spot/network combinations, each with a 1-minute video call and a 5 MB upload graded by the written grade rules.
 
 ## Anomalies and observations
 
@@ -238,7 +242,7 @@ Not run. Needs the user at 10 spot/network combinations, each with a 1-minute vi
 - Wi-Fi SSID visible:
   - `screens/09_network_wifi.png` ("Wi-Fi name" row, 2.4 GHz SSID).
   - `screens/20_quick_settings_tile.png` (5 GHz SSID on the Wi-Fi card; the carrier names GLOBE/SMART are also visible).
-- `screens/04b_share_sheet.png` shows the user's Messenger direct-share contacts (names and a group name). Crop or blur before using it.
+- `screens/04b_share_sheet.png` shows the phone owner's Messenger direct-share contacts (names and a group chat name). Crop or blur before using it.
 - The data files have no SSID except `data/ssid_note.txt`. In the logcat excerpt it is replaced by `<SSID>`.
 
 ## Commands used (main ones)
@@ -246,10 +250,10 @@ Not run. Needs the user at 10 spot/network combinations, each with a 1-minute vi
 ```
 adb shell svc power stayon usb            # session start; restored with: svc power stayon false
 adb shell cmd uimode night no             # light screenshots; restored with: night yes
-adb shell monkey -p com.group5.konek -c android.intent.category.LAUNCHER 1
+adb shell monkey -p app.konek -c android.intent.category.LAUNCHER 1
 adb exec-out uiautomator dump /dev/tty    # element text/bounds; taps with: adb shell input tap X Y
 adb exec-out screencap -p > screens/NN_name.png
-adb exec-out run-as com.group5.konek cat databases/konek.db  (and -wal, -shm)
+adb exec-out run-as app.konek cat databases/konek.db  (and -wal, -shm)
 adb shell dumpsys netstats                # mAppUidStatsMap row for uid 10325 (rx/tx bytes and packets)
 adb shell svc wifi disable | enable
 adb shell svc data disable | enable
@@ -259,8 +263,8 @@ adb shell "date +%s%3N; svc wifi enable"
 adb logcat -b all -v epoch > lc_r3.txt     # streamed during T4 and T4-extra
 adb shell dumpsys connectivity | grep -m1 "Active default network"   # on-device poll loop
 adb shell screenrecord --time-limit 60 /sdcard/konek_hotcold.mp4 ; adb pull ... ; adb shell rm ...
-adb shell pm revoke|grant com.group5.konek android.permission.ACCESS_FINE_LOCATION (and COARSE, READ_PHONE_STATE)
-adb shell cmd statusbar add-tile|remove-tile com.group5.konek/com.group5.konek.system.KonekTileService
+adb shell pm revoke|grant app.konek android.permission.ACCESS_FINE_LOCATION (and COARSE, READ_PHONE_STATE)
+adb shell cmd statusbar add-tile|remove-tile app.konek/app.konek.system.KonekTileService
 adb shell cmd statusbar expand-settings | collapse
 ```
 
@@ -280,13 +284,13 @@ Left behind by the tests:
 - Konek database: the new check rows, switch rows and the "Main Building / Room 304" spot.
 - Wi-Fi is now on the 5 GHz SSID instead of the 2.4 GHz SSID it started on.
 
-## Not run (needs the user)
+## Not run (needs a person with the phone)
 
 - T2 stopwatch cross-check: time 3 normal checks by hand from tap to Result.
 - T1 on mobile data: steps 5 to 7 (save a spot, then check Spots and History).
 - T5(a) while walking toward and away from the router, and T5(c) ranking at 1 m, 5 m and behind a wall, 10 walks.
 - T5 Settings > Data usage before/after reading. The kernel per-uid counter was used instead.
-- T6: 10 spot/network combinations with a real video call and a 5 MB upload, graded by the group's written rules.
+- T6: 10 spot/network combinations with a real video call and a 5 MB upload, graded by the written grade rules.
 - T7(c): captive portal or Wi-Fi without internet (for example a hotspot phone with its own data off).
 - T8(b): "Maybe later" in onboarding.
 - Frame-by-frame review of `media/konek_hotcold.mp4`.
@@ -315,7 +319,7 @@ No phone setting was changed during this work. The only adb commands sent before
 
 - Cause: `HistorySummary.from` (`domain/History.kt`) counted every row, while the list's "All" filter hides rows with `trialRunId != null`.
 - Fix: `domain/History.kt`. Trial rows are removed before count, average score, success count, best network and today count are computed. A list with only trial rows gives `HistorySummary.EMPTY`.
-- Tests: new `historySummaryLeavesOutTrialRows` in `app/src/test/java/com/group5/konek/HistoryAndTrialsTest.kt` (the existing summary test is unchanged and still passes). Paparazzi `AppScreensSnapshotTest` history, history_dark and history_full_dark re-recorded: the sample header now reads "10 checks · 5 today", matching the "Today, 5 checks" list group (it counted the 3 sample trial rows before).
+- Tests: new `historySummaryLeavesOutTrialRows` in `app/src/test/java/app/konek/HistoryAndTrialsTest.kt` (the existing summary test is unchanged and still passes). Paparazzi `AppScreensSnapshotTest` history, history_dark and history_full_dark re-recorded: the sample header now reads "10 checks · 5 today", matching the "Today, 5 checks" list group (it counted the 3 sample trial rows before).
 
 ### 4. Saved spot shows save time instead of check time
 
