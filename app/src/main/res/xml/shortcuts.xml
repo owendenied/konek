@@ -9,8 +9,8 @@
         android:shortcutShortLabel="@string/shortcut_check_short">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetClass="com.group5.konek.MainActivity"
-            android:targetPackage="com.group5.konek">
+            android:targetClass="app.konek.MainActivity"
+            android:targetPackage="app.konek">
             <extra
                 android:name="konek.start_check"
                 android:value="true" />

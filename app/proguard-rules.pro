@@ -3,6 +3,6 @@
 -keepclassmembers class * extends androidx.room.RoomDatabase {
     <init>();
 }
--keep class com.group5.konek.domain.** { *; }
+-keep class app.konek.domain.** { *; }
 -dontwarn okhttp3.**
 -dontwarn okio.**

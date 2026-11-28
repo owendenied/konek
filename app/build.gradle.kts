@@ -7,11 +7,11 @@ plugins {
 }
 
 android {
-    namespace = "com.group5.konek"
+    namespace = "app.konek"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.group5.konek"
+        applicationId = "app.konek"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
