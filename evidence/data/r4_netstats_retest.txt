@@ -1,0 +1,5 @@
+R4 retest after fix: per-uid counters for uid 10325 (dumpsys netstats mAppUidStatsMap)
+Format: phone_epoch_ms rxBytes rxPackets txBytes txPackets
+before: 1795905746063 109703 1046 84607 744
+after:  1795905807446 109703 1046 84607 744
+delta rx=0 tx=0 bytes over 61.4 s

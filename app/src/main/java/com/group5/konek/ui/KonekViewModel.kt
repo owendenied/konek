@@ -2,13 +2,18 @@ package com.group5.konek.ui
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.group5.konek.data.KonekRepository
 import com.group5.konek.domain.ActivityType
 import com.group5.konek.domain.CheckEvaluation
+import com.group5.konek.domain.CheckOutcome
+import com.group5.konek.domain.CheckRecordEntity
+import com.group5.konek.domain.CheckRecords
 import com.group5.konek.domain.ConnectionGrade
 import com.group5.konek.domain.HotColdState
+import com.group5.konek.domain.HistorySummary
 import com.group5.konek.domain.HotColdTracker
 import com.group5.konek.domain.NetworkSnapshot
 import com.group5.konek.domain.OfflineReason
@@ -19,6 +24,9 @@ import com.group5.konek.domain.ScoringEngine
 import com.group5.konek.domain.SignalTrend
 import com.group5.konek.domain.SwitchLogEntity
 import com.group5.konek.domain.ThermalLevel
+import com.group5.konek.domain.TrialRow
+import com.group5.konek.domain.TrialState
+import com.group5.konek.domain.TrialSummary
 import com.group5.konek.domain.formatRelativeTimestamp
 import com.group5.konek.network.LatencyProbe
 import com.group5.konek.network.NetworkReader
@@ -31,6 +39,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -136,6 +145,43 @@ class KonekViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = 0
     )
 
+    // --- Check history (Room table check_history) ---
+
+    /** Every recorded check, newest first (normal checks and trial checks; see [CheckRecordEntity.isTrial]). */
+    val history: StateFlow<List<CheckRecordEntity>> = repository.checkHistory.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = emptyList()
+    )
+
+    /** Roll-up of [history]: count, average score, success count, best transport, checks today. */
+    val historySummary: StateFlow<HistorySummary> = history
+        .map { records -> HistorySummary.from(records) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = HistorySummary.EMPTY
+        )
+
+    // --- R1/R2 trial runner ---
+
+    private val _trialState = MutableStateFlow<TrialState>(TrialState.Idle)
+
+    /** Idle -> Running(current, total, completed) -> Done(summary). See [startTrials]. */
+    val trialState: StateFlow<TrialState> = _trialState.asStateFlow()
+
+    /** True while [startTrials] is running; normal checks are refused meanwhile. */
+    val isTrialRunning: Boolean
+        get() = trialJob?.isCompleted == false
+
+    // --- External "start a check" requests (Quick Settings tile, launcher shortcut) ---
+
+    /**
+     * True when the tile or the "Check connection" shortcut asked for a check. The UI should
+     * switch to the Check screen and call [consumeLaunchCheckRequest] once onboarding is done.
+     */
+    val launchCheckRequest: StateFlow<Boolean> = LaunchRequests.pendingCheck
+
     private val _selectedBuilding = MutableStateFlow("")
     private val _rankingActivity = MutableStateFlow(ActivityType.ONLINE_QUIZ)
     val rankingActivity: StateFlow<ActivityType> = _rankingActivity.asStateFlow()
@@ -194,6 +240,7 @@ class KonekViewModel(application: Application) : AndroidViewModel(application) {
 
     private var probeJob: Job? = null
     private var hotColdJob: Job? = null
+    private var trialJob: Job? = null
     private var openSaveOnNextResult = false
 
     init {
@@ -268,9 +315,20 @@ class KonekViewModel(application: Application) : AndroidViewModel(application) {
         _rankingActivity.value = activity
     }
 
+    /**
+     * Runs one connection check and drives [checkState]. Every check where the probe actually
+     * ran (SUCCESS, INTERRUPTED, NO_INTERNET, ERROR) is written to [history] with its wall-clock
+     * duration. Refused (with a snackbar message) while a trial run is in progress.
+     */
     fun startCheck(autoOpenSaveAfterCheck: Boolean = false) {
+        if (isTrialRunning) {
+            _saveConfirmationMessage.value = "Trial run in progress. Cancel it to run a check."
+            return
+        }
         probeJob?.cancel()
         openSaveOnNextResult = autoOpenSaveAfterCheck
+        val checkStartMs = SystemClock.elapsedRealtime()
+        val pickedActivity = _selectedActivity.value
 
         val snapshot = switchMonitor.refreshSnapshot()
         _currentSnapshot.value = snapshot
@@ -308,6 +366,8 @@ class KonekViewModel(application: Application) : AndroidViewModel(application) {
                     rttHistory = step.rttHistory
                 )
             }
+            val durationMs = SystemClock.elapsedRealtime() - checkStartMs
+            recordFailedOutcome(outcome, pickedActivity, snapshot, durationMs, trialRunId = null)
             when (outcome) {
                 is ProbeOutcome.Success -> {
                     val finalSnapshot = switchMonitor.refreshSnapshot()
@@ -319,6 +379,13 @@ class KonekViewModel(application: Application) : AndroidViewModel(application) {
                         metrics = outcome.metrics,
                         networkSnapshot = finalSnapshot,
                         timestampLabel = timestamp
+                    )
+                    recordCheck(
+                        CheckRecords.success(
+                            evaluation = evaluation,
+                            epochMs = nowMs,
+                            durationMs = durationMs
+                        )
                     )
                     persistLastMetrics(outcome.metrics, nowMs)
                     _lastMetrics.value = outcome.metrics
@@ -401,12 +468,16 @@ class KonekViewModel(application: Application) : AndroidViewModel(application) {
         val cleanBuilding = buildingName.trim()
         val cleanSpot = spotName.trim()
         if (cleanBuilding.isEmpty() || cleanSpot.isEmpty()) return
+        // The spot keeps the time the check ran, not the time Save was tapped. A Result is only
+        // shown after a successful check, which sets _lastCheckEpochMs to that check's time.
+        val checkedAtMs = _lastCheckEpochMs.value ?: System.currentTimeMillis()
 
         viewModelScope.launch {
             repository.saveEvaluationAsSpot(
                 evaluation = currentResult.evaluation,
                 buildingName = cleanBuilding,
-                spotName = cleanSpot
+                spotName = cleanSpot,
+                epochMs = checkedAtMs
             )
             _selectedBuilding.value = cleanBuilding
             _isSaveSheetVisible.value = false
@@ -438,6 +509,151 @@ class KonekViewModel(application: Application) : AndroidViewModel(application) {
             repository.clearAllSwitchLogs()
             _saveConfirmationMessage.value = "Cleared switch log"
         }
+    }
+
+    // --- Check history ---
+
+    /** Deletes every history row (trial rows included). */
+    fun clearHistory() {
+        viewModelScope.launch {
+            repository.clearCheckHistory()
+            _saveConfirmationMessage.value = "Cleared check history"
+        }
+    }
+
+    fun deleteHistoryRecord(id: Long) {
+        viewModelScope.launch {
+            repository.deleteCheckRecord(id)
+        }
+    }
+
+    // --- R1/R2 trial runner ---
+
+    /**
+     * Runs [count] checks back to back (about 1.5 s apart) to produce R1 (<= 6 s) and R2
+     * (<= 20 KB) evidence. Uses the latency probe directly and never touches [checkState].
+     * Each trial is saved to [history] with a shared trialRunId (the run's start epoch ms).
+     * An offline, interrupted, or failed trial becomes a failed row and the run continues.
+     *
+     * Refused (returns false, shows a snackbar message) while a normal check is running or a
+     * trial run is already in progress. Normal checks are likewise refused while trials run.
+     *
+     * @param count number of trials, clamped to 1..[MAX_TRIAL_COUNT].
+     * @return true when the run started.
+     */
+    fun startTrials(count: Int = DEFAULT_TRIAL_COUNT): Boolean {
+        if (isTrialRunning) return false
+        if (probeJob?.isActive == true || _checkState.value is CheckState.Checking) {
+            _saveConfirmationMessage.value = "Finish the current check before starting trials."
+            return false
+        }
+        val total = count.coerceIn(1, MAX_TRIAL_COUNT)
+        val trialRunId = System.currentTimeMillis()
+        val pickedActivity = _selectedActivity.value
+        _trialState.value = TrialState.Running(
+            current = 1,
+            total = total,
+            completed = emptyList(),
+            trialRunId = trialRunId
+        )
+
+        trialJob = viewModelScope.launch {
+            val rows = mutableListOf<TrialRow>()
+            try {
+                for (index in 1..total) {
+                    _trialState.value = TrialState.Running(index, total, rows.toList(), trialRunId)
+                    val startMs = SystemClock.elapsedRealtime()
+                    val startSnapshot = networkReader.readSnapshot()
+                    val outcome = latencyProbe.runProbe()
+                    val durationMs = SystemClock.elapsedRealtime() - startMs
+                    if (outcome is ProbeOutcome.Cancelled) break
+
+                    val nowMs = System.currentTimeMillis()
+                    val row: TrialRow
+                    if (outcome is ProbeOutcome.Success) {
+                        val evaluation = ScoringEngine.evaluate(
+                            pickedActivity = pickedActivity,
+                            metrics = outcome.metrics,
+                            networkSnapshot = networkReader.readSnapshot(),
+                            timestampLabel = formatRelativeTimestamp(nowMs, nowMs)
+                        )
+                        recordCheck(CheckRecords.success(evaluation, nowMs, durationMs, trialRunId))
+                        row = TrialRow(
+                            index = index,
+                            durationMs = durationMs,
+                            dataUsedKb = outcome.metrics.dataUsedKb,
+                            latencyMs = outcome.metrics.latencyMs,
+                            jitterMs = outcome.metrics.jitterMs,
+                            failedCount = outcome.metrics.failedCount,
+                            outcome = CheckOutcome.SUCCESS
+                        )
+                    } else {
+                        recordFailedOutcome(outcome, pickedActivity, startSnapshot, durationMs, trialRunId)
+                        row = TrialRow(
+                            index = index,
+                            durationMs = durationMs,
+                            dataUsedKb = null,
+                            latencyMs = null,
+                            jitterMs = null,
+                            failedCount = null,
+                            outcome = outcome.toCheckOutcome() ?: CheckOutcome.ERROR
+                        )
+                    }
+                    rows += row
+                    _trialState.value = TrialState.Running(index, total, rows.toList(), trialRunId)
+                    if (index < total) delay(TRIAL_GAP_MS)
+                }
+            } finally {
+                _trialState.value = if (rows.isEmpty()) {
+                    TrialState.Idle
+                } else {
+                    TrialState.Done(
+                        TrialSummary(
+                            trialRunId = trialRunId,
+                            requestedCount = total,
+                            rows = rows.toList(),
+                            cancelled = rows.size < total
+                        )
+                    )
+                }
+            }
+        }
+        return true
+    }
+
+    /** Stops a trial run. Finished trials stay in history; state becomes Done (or Idle if none ran). */
+    fun cancelTrials() {
+        trialJob?.cancel()
+    }
+
+    /** Returns [trialState] from Done to Idle (e.g. when the report screen is closed). */
+    fun dismissTrialResult() {
+        if (!isTrialRunning) _trialState.value = TrialState.Idle
+    }
+
+    // --- External launch requests ---
+
+    /**
+     * Call when [launchCheckRequest] is true and the Check screen is visible. Clears the request
+     * and starts a check.
+     *
+     * - Onboarding not finished: the request stays pending, returns false.
+     * - A trial run is in progress: the request is dropped with a snackbar message, returns false.
+     * - A check is already running: the request is dropped (that check continues), returns false.
+     *
+     * @return true when a check was started.
+     */
+    fun consumeLaunchCheckRequest(): Boolean {
+        if (!LaunchRequests.pendingCheck.value) return false
+        if (!_onboardingCompleted.value) return false
+        LaunchRequests.consume()
+        if (isTrialRunning) {
+            _saveConfirmationMessage.value = "Trial run in progress. Cancel it to run a check."
+            return false
+        }
+        if (probeJob?.isActive == true) return false
+        startCheck()
+        return true
     }
 
     // --- Hot & Cold live sensor loop (1.0s interval, 0 mobile data sent) ---
@@ -482,6 +698,7 @@ class KonekViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
         hotColdJob?.cancel()
         probeJob?.cancel()
+        trialJob?.cancel()
         switchMonitor.stop()
     }
 
@@ -502,6 +719,43 @@ class KonekViewModel(application: Application) : AndroidViewModel(application) {
                 normalizedSignalLevel = 0f
             )
         }
+    }
+
+    /** Inserts in its own coroutine so cancelling the probe job cannot drop the row. */
+    private fun recordCheck(record: CheckRecordEntity) {
+        viewModelScope.launch { repository.recordCheck(record) }
+    }
+
+    /** Records INTERRUPTED / NO_INTERNET / ERROR outcomes; ignores Success and Cancelled. */
+    private fun recordFailedOutcome(
+        outcome: ProbeOutcome,
+        pickedActivity: ActivityType,
+        snapshot: NetworkSnapshot,
+        durationMs: Long,
+        trialRunId: Long?
+    ) {
+        if (outcome is ProbeOutcome.Success) return
+        val checkOutcome = outcome.toCheckOutcome() ?: return
+        recordCheck(
+            CheckRecords.failure(
+                pickedActivity = pickedActivity,
+                snapshot = snapshot,
+                outcome = checkOutcome,
+                epochMs = System.currentTimeMillis(),
+                durationMs = durationMs,
+                totalRequests = LatencyProbe.TOTAL_REQUESTS,
+                trialRunId = trialRunId
+            )
+        )
+    }
+
+    /** Null for Cancelled, which is never recorded. */
+    private fun ProbeOutcome.toCheckOutcome(): CheckOutcome? = when (this) {
+        is ProbeOutcome.Success -> CheckOutcome.SUCCESS
+        is ProbeOutcome.Interrupted -> CheckOutcome.INTERRUPTED
+        is ProbeOutcome.NoInternet -> CheckOutcome.NO_INTERNET
+        is ProbeOutcome.Error -> CheckOutcome.ERROR
+        is ProbeOutcome.Cancelled -> null
     }
 
     private fun persistLastMetrics(metrics: ProbeMetrics, epochMs: Long) {
@@ -533,6 +787,13 @@ class KonekViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     companion object {
+        /** Default number of checks in one trial run (R1 target is 10/10). */
+        const val DEFAULT_TRIAL_COUNT = 10
+        const val MAX_TRIAL_COUNT = 50
+
+        /** Pause between trials so each check starts from a quiet radio. */
+        const val TRIAL_GAP_MS = 1_500L
+
         private const val PREFS_NAME = "konek_prefs"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_LAST_CHECK_EPOCH_MS = "last_check_epoch_ms"

@@ -1,0 +1,20 @@
+R4 per-uid byte counters for com.group5.konek (uid 10325)
+Source: adb shell dumpsys netstats -> mAppUidStatsMap (kernel BPF per-uid counters, same source TrafficStats.getUidRxBytes/TxBytes reads). Format of uidbytes lines: phone_epoch_ms rxBytes rxPackets txBytes txPackets
+
+== Wi-Fi Hot and Cold session (Wi-Fi 5 GHz, ~62 s) ==
+before: 1795881186522 86591 851 67643 604
+after:  1795881249521 86591 851 67643 604
+-- full dumpsys netstats excerpt before --
+  mAppUidStatsMap: OK
+  mAppUidStatsMap:
+    uid rxBytes rxPackets txBytes txPackets
+    10325 86591 851 67643 604
+-- full dumpsys netstats excerpt after --
+  mAppUidStatsMap: OK
+  mAppUidStatsMap:
+    uid rxBytes rxPackets txBytes txPackets
+    10325 86591 851 67643 604
+
+== Mobile data Hot and Cold session (LTE, ~61 s) ==
+before: 1795881399312 86591 851 67643 604
+after:  1795881460129 86591 851 67643 604

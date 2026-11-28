@@ -1,5 +1,6 @@
 package com.group5.konek
 
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -8,41 +9,31 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,46 +43,41 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.group5.konek.domain.TrialState
 import com.group5.konek.ui.CheckState
 import com.group5.konek.ui.KonekViewModel
+import com.group5.konek.ui.LaunchRequests
 import com.group5.konek.ui.components.KonekEaseOut
 import com.group5.konek.ui.components.isReducedMotionEnabled
-import com.group5.konek.ui.components.konekPressScale
 import com.group5.konek.ui.screens.CheckScreen
 import com.group5.konek.ui.screens.DetailsScreen
+import com.group5.konek.ui.screens.HistoryScreen
 import com.group5.konek.ui.screens.HotAndColdScreen
 import com.group5.konek.ui.screens.LaunchSplashScreen
 import com.group5.konek.ui.screens.MySpotsScreen
 import com.group5.konek.ui.screens.OnboardingScreen
 import com.group5.konek.ui.screens.SwitchLogScreen
-import com.group5.konek.ui.theme.KonekActiveNavOrange
-import com.group5.konek.ui.theme.KonekBackground
-import com.group5.konek.ui.theme.KonekBorder
-import com.group5.konek.ui.theme.KonekCircleWarmBg
-import com.group5.konek.ui.theme.KonekSurface
-import com.group5.konek.ui.theme.KonekTextMuted
+import com.group5.konek.ui.screens.TrialsScreen
+import com.group5.konek.ui.theme.KonekShape
 import com.group5.konek.ui.theme.KonekTheme
 
-private enum class MainTab(val label: String, val icon: ImageVector) {
+/** The four bottom-navigation destinations. */
+internal enum class MainTab(val label: String, val icon: ImageVector) {
     CHECK("Check", Icons.Rounded.Wifi),
-    MY_SPOTS("My Spots", Icons.Outlined.LocationOn),
-    DETAILS("Details", Icons.Rounded.SignalCellularAlt)
+    SPOTS("Spots", Icons.Rounded.LocationOn),
+    HISTORY("History", Icons.Rounded.History),
+    NETWORK("Network", Icons.Rounded.SignalCellularAlt)
 }
 
 private enum class RootStage {
@@ -103,33 +89,40 @@ private enum class RootStage {
 
 private enum class MainDestination {
     CHECK,
-    MY_SPOTS,
-    DETAILS,
-    SWITCH_LOG
+    SPOTS,
+    HISTORY,
+    NETWORK,
+    SWITCH_LOG,
+    TRIALS
 }
 
 /**
  * Single-activity Compose entry point hosting Konek's Launch Splash, Onboarding, Check FSM,
- * My Spots, Connection Details, Switch Log, and zero-data Hot and Cold mode.
+ * Spots, History, Network (with the Switch Log and Test lab sub-screens), and zero-data
+ * Hot and Cold mode.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Quick Settings tile / launcher shortcut start-check request (first creation only,
+        // so a rotation does not start another check).
+        if (savedInstanceState == null) LaunchRequests.handleIntent(intent)
+        // Transparent bars in both schemes; KonekTheme flips the icon colors to match.
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(
-                AndroidColor.TRANSPARENT,
-                AndroidColor.TRANSPARENT
-            ),
-            navigationBarStyle = SystemBarStyle.light(
-                AndroidColor.WHITE,
-                AndroidColor.WHITE
-            )
+            statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         )
         setContent {
             KonekTheme {
                 KonekApp()
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        LaunchRequests.handleIntent(intent)
     }
 }
 
@@ -148,6 +141,7 @@ fun KonekApp(
     val hasPhonePermission by viewModel.hasPhonePermission.collectAsStateWithLifecycle()
     val lastMetrics by viewModel.lastMetrics.collectAsStateWithLifecycle()
     val lastCheckLabel by viewModel.lastCheckLabel.collectAsStateWithLifecycle()
+    val lastCheckEpochMs by viewModel.lastCheckEpochMs.collectAsStateWithLifecycle()
     val isSaveSheetVisible by viewModel.isSaveSheetVisible.collectAsStateWithLifecycle()
     val saveConfirmationMessage by viewModel.saveConfirmationMessage.collectAsStateWithLifecycle()
 
@@ -159,12 +153,18 @@ fun KonekApp(
     val switchLogs by viewModel.switchLogs.collectAsStateWithLifecycle()
     val todaySwitchCount by viewModel.todaySwitchCount.collectAsStateWithLifecycle()
 
+    val history by viewModel.history.collectAsStateWithLifecycle()
+    val historySummary by viewModel.historySummary.collectAsStateWithLifecycle()
+    val trialState by viewModel.trialState.collectAsStateWithLifecycle()
+    val launchCheck by viewModel.launchCheckRequest.collectAsStateWithLifecycle()
+
     val hotColdState by viewModel.hotColdState.collectAsStateWithLifecycle()
     val showHotColdSavePrompt by viewModel.showHotColdSavePrompt.collectAsStateWithLifecycle()
 
     var showLaunchSplash by rememberSaveable { mutableStateOf(true) }
     var currentTab by rememberSaveable { mutableStateOf(MainTab.CHECK) }
     var isSwitchLogOpen by rememberSaveable { mutableStateOf(false) }
+    var isTrialsOpen by rememberSaveable { mutableStateOf(false) }
     var isHotColdOpen by rememberSaveable { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -191,6 +191,21 @@ fun KonekApp(
         }
     }
 
+    // Quick Settings tile / launcher shortcut: start a check and show the Check tab. When no
+    // check was started (trial run in progress, check already running) navigation stays where
+    // it is, so the Test lab screen stays open; the snackbar explains why.
+    LaunchedEffect(launchCheck, onboardingCompleted, showLaunchSplash) {
+        if (launchCheck && onboardingCompleted && !showLaunchSplash) {
+            if (viewModel.consumeLaunchCheckRequest()) {
+                currentTab = MainTab.CHECK
+                if (isHotColdOpen) viewModel.stopHotAndCold()
+                isHotColdOpen = false
+                isSwitchLogOpen = false
+                isTrialsOpen = false
+            }
+        }
+    }
+
     val openHotAndCold = {
         viewModel.startHotAndCold()
         isHotColdOpen = true
@@ -199,6 +214,19 @@ fun KonekApp(
     val closeHotAndCold = {
         viewModel.stopHotAndCold()
         isHotColdOpen = false
+    }
+
+    val closeTrials = {
+        // A finished report is dropped on close; the rows stay in History.
+        if (trialState is TrialState.Done) viewModel.dismissTrialResult()
+        isTrialsOpen = false
+    }
+
+    val runCheckOnCheckTab = {
+        isSwitchLogOpen = false
+        isTrialsOpen = false
+        currentTab = MainTab.CHECK
+        viewModel.startCheck()
     }
 
     val rootStage = when {
@@ -261,6 +289,7 @@ fun KonekApp(
                     onCheckAndSave = {
                         closeHotAndCold()
                         isSwitchLogOpen = false
+                        isTrialsOpen = false
                         currentTab = MainTab.CHECK
                         viewModel.startCheck(autoOpenSaveAfterCheck = true)
                     },
@@ -271,11 +300,14 @@ fun KonekApp(
             }
 
             RootStage.MAIN -> {
+                // Sub-screens close first, then an active Check result returns to idle.
+                // (While trials run, TrialsScreen's own BackHandler asks before leaving.)
                 BackHandler(
-                    enabled = isSwitchLogOpen ||
+                    enabled = isSwitchLogOpen || isTrialsOpen ||
                         (currentTab == MainTab.CHECK && checkState !is CheckState.Idle)
                 ) {
                     when {
+                        isTrialsOpen -> closeTrials()
                         isSwitchLogOpen -> isSwitchLogOpen = false
                         currentTab == MainTab.CHECK && checkState is CheckState.Checking ->
                             viewModel.cancelCheck()
@@ -285,21 +317,24 @@ fun KonekApp(
                 }
 
                 val destination = when {
+                    isTrialsOpen -> MainDestination.TRIALS
                     isSwitchLogOpen -> MainDestination.SWITCH_LOG
                     currentTab == MainTab.CHECK -> MainDestination.CHECK
-                    currentTab == MainTab.MY_SPOTS -> MainDestination.MY_SPOTS
-                    else -> MainDestination.DETAILS
+                    currentTab == MainTab.SPOTS -> MainDestination.SPOTS
+                    currentTab == MainTab.HISTORY -> MainDestination.HISTORY
+                    else -> MainDestination.NETWORK
                 }
 
                 Scaffold(
-                    containerColor = KonekBackground,
+                    containerColor = KonekTheme.colors.background,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                    snackbarHost = { KonekSnackbarHost(snackbarHostState) },
                     bottomBar = {
-                        KonekBottomBar(
-                            selectedTab = if (isSwitchLogOpen) MainTab.DETAILS else currentTab,
+                        KonekNavigationBar(
+                            selectedTab = if (isSwitchLogOpen || isTrialsOpen) MainTab.NETWORK else currentTab,
                             onSelectTab = { tab ->
                                 isSwitchLogOpen = false
+                                if (isTrialsOpen) closeTrials()
                                 currentTab = tab
                             }
                         )
@@ -327,6 +362,15 @@ fun KonekApp(
                                     )
                                 }
 
+                                MainDestination.TRIALS -> {
+                                    TrialsScreen(
+                                        trialState = trialState,
+                                        onStartTrials = { count -> viewModel.startTrials(count) },
+                                        onCancelTrials = { viewModel.cancelTrials() },
+                                        onBack = closeTrials
+                                    )
+                                }
+
                                 MainDestination.CHECK -> {
                                     CheckScreen(
                                         checkState = checkState,
@@ -343,21 +387,23 @@ fun KonekApp(
                                         onDismissSaveSheet = { viewModel.dismissSaveSheet() },
                                         onSaveSpot = { building, spotName ->
                                             viewModel.saveCurrentSpot(building, spotName)
-                                            currentTab = MainTab.MY_SPOTS
+                                            currentTab = MainTab.SPOTS
                                         },
                                         onOpenHotAndCold = openHotAndCold,
                                         onOpenDetails = {
                                             isSwitchLogOpen = false
-                                            currentTab = MainTab.DETAILS
+                                            isTrialsOpen = false
+                                            currentTab = MainTab.NETWORK
                                         },
                                         onViewSwitchLog = {
-                                            currentTab = MainTab.DETAILS
+                                            currentTab = MainTab.NETWORK
                                             isSwitchLogOpen = true
-                                        }
+                                        },
+                                        lastCheckEpochMs = lastCheckEpochMs
                                     )
                                 }
 
-                                MainDestination.MY_SPOTS -> {
+                                MainDestination.SPOTS -> {
                                     MySpotsScreen(
                                         buildingsWithCounts = buildingsWithCounts,
                                         selectedBuilding = activeBuilding,
@@ -367,16 +413,23 @@ fun KonekApp(
                                         onSelectBuilding = { viewModel.selectBuilding(it) },
                                         onSelectActivity = { viewModel.selectRankingActivity(it) },
                                         onOpenHotAndCold = openHotAndCold,
-                                        onRunCheck = {
-                                            isSwitchLogOpen = false
-                                            currentTab = MainTab.CHECK
-                                            viewModel.startCheck()
-                                        },
+                                        onRunCheck = runCheckOnCheckTab,
                                         onDeleteSpot = { viewModel.deleteSpot(it) }
                                     )
                                 }
 
-                                MainDestination.DETAILS -> {
+                                MainDestination.HISTORY -> {
+                                    HistoryScreen(
+                                        records = history,
+                                        summary = historySummary,
+                                        onRunCheck = runCheckOnCheckTab,
+                                        onDeleteRecord = { viewModel.deleteHistoryRecord(it) },
+                                        onClearHistory = { viewModel.clearHistory() }
+                                    )
+                                }
+
+                                MainDestination.NETWORK -> {
+                                    val running = trialState as? TrialState.Running
                                     DetailsScreen(
                                         snapshot = snapshot,
                                         hasLocationPermission = hasLocationPermission,
@@ -385,15 +438,16 @@ fun KonekApp(
                                         lastCheckLabel = lastCheckLabel,
                                         todaySwitchCount = todaySwitchCount,
                                         onPermissionsUpdated = { viewModel.refreshLiveSnapshot() },
-                                        onRunCheck = {
-                                            isSwitchLogOpen = false
-                                            currentTab = MainTab.CHECK
-                                            viewModel.startCheck()
-                                        },
+                                        onRunCheck = runCheckOnCheckTab,
                                         onOpenSwitchLog = { isSwitchLogOpen = true },
                                         onReplayOnboarding = { viewModel.replayOnboarding() },
                                         onClearAllSpots = { viewModel.clearAllSpots() },
-                                        onClearAllSwitchLogs = { viewModel.clearAllSwitchLogs() }
+                                        onClearAllSwitchLogs = { viewModel.clearAllSwitchLogs() },
+                                        onOpenTrials = { isTrialsOpen = true },
+                                        onClearHistory = { viewModel.clearHistory() },
+                                        testLabStatus = running?.let {
+                                            "Running · trial ${it.current} of ${it.total}"
+                                        }
                                     )
                                 }
                             }
@@ -405,85 +459,64 @@ fun KonekApp(
     }
 }
 
+/** Snackbars on the inverse tone so they read over any screen in light and dark. */
 @Composable
-private fun KonekBottomBar(
-    selectedTab: MainTab,
-    onSelectTab: (MainTab) -> Unit
-) {
-    val haptics = LocalHapticFeedback.current
-    Surface(
-        color = KonekSurface,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.navigationBarsPadding()) {
-            HorizontalDivider(color = KonekBorder, thickness = 1.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(66.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MainTab.entries.forEach { tab ->
-                    val isSelected = tab == selectedTab
-                    val tint by animateColorAsState(
-                        targetValue = if (isSelected) KonekActiveNavOrange else KonekTextMuted,
-                        animationSpec = tween(durationMillis = 160, easing = KonekEaseOut),
-                        label = "navTint_${tab.name}"
-                    )
-                    val pillBg by animateColorAsState(
-                        targetValue = if (isSelected) KonekCircleWarmBg else Color.Transparent,
-                        animationSpec = tween(durationMillis = 160, easing = KonekEaseOut),
-                        label = "navPill_${tab.name}"
-                    )
-                    val interactionSource = remember { MutableInteractionSource() }
+private fun KonekSnackbarHost(hostState: SnackbarHostState) {
+    val colors = KonekTheme.colors
+    SnackbarHost(hostState = hostState) { data ->
+        Snackbar(
+            snackbarData = data,
+            shape = KonekShape.Tile,
+            containerColor = colors.inverse,
+            contentColor = colors.onInverse,
+            actionColor = colors.primary,
+            dismissActionContentColor = colors.onInverse
+        )
+    }
+}
 
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .konekPressScale(
-                                pressedScale = 0.94f,
-                                interactionSource = interactionSource
-                            )
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = null
-                            ) {
-                                if (!isSelected) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                onSelectTab(tab)
-                            }
-                            .padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(pillBg)
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = tint,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 11.5.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = tint
-                            )
-                        )
-                    }
-                }
-            }
+/**
+ * Material 3 bottom navigation: Check, Spots, History, Network. Labels always shown; a haptic
+ * tick when the tab changes. Window insets for the gesture/nav bar are handled by NavigationBar.
+ */
+@Composable
+internal fun KonekNavigationBar(
+    selectedTab: MainTab,
+    onSelectTab: (MainTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = KonekTheme.colors
+    val haptics = LocalHapticFeedback.current
+    NavigationBar(
+        modifier = modifier,
+        containerColor = colors.surface,
+        contentColor = colors.ink,
+        tonalElevation = 0.dp
+    ) {
+        MainTab.entries.forEach { tab ->
+            val selected = tab == selectedTab
+            NavigationBarItem(
+                selected = selected,
+                onClick = {
+                    if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectTab(tab)
+                },
+                icon = { Icon(tab.icon, contentDescription = null) },
+                label = {
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                },
+                alwaysShowLabel = true,
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = colors.onPrimaryField,
+                    selectedTextColor = colors.ink,
+                    indicatorColor = colors.primaryField,
+                    unselectedIconColor = colors.muted,
+                    unselectedTextColor = colors.muted
+                )
+            )
         }
     }
 }

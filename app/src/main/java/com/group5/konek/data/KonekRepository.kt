@@ -3,6 +3,7 @@ package com.group5.konek.data
 import android.content.Context
 import com.group5.konek.domain.ActivityType
 import com.group5.konek.domain.CheckEvaluation
+import com.group5.konek.domain.CheckRecordEntity
 import com.group5.konek.domain.ConnectionGrade
 import com.group5.konek.domain.RoomNetworkAdvice
 import com.group5.konek.domain.SavedSpotEntity
@@ -16,12 +17,16 @@ import kotlinx.coroutines.flow.Flow
  */
 class KonekRepository(
     private val spotDao: SpotDao,
-    private val switchLogDao: SwitchLogDao
+    private val switchLogDao: SwitchLogDao,
+    private val checkHistoryDao: CheckHistoryDao
 ) {
 
     val spots: Flow<List<SavedSpotEntity>> = spotDao.observeAllSpots()
     val switchLogs: Flow<List<SwitchLogEntity>> = switchLogDao.observeAllLogs()
     val todaySwitchCount: Flow<Int> = switchLogDao.observeCountSince(startOfTodayEpochMs())
+
+    /** Every recorded check, newest first. */
+    val checkHistory: Flow<List<CheckRecordEntity>> = checkHistoryDao.observeAll()
 
     /**
      * Inserts or updates a spot measurement keyed by (buildingName, spotName, networkType),
@@ -95,6 +100,23 @@ class KonekRepository(
         switchLogDao.deleteAllLogs()
     }
 
+    suspend fun recordCheck(record: CheckRecordEntity): Long = checkHistoryDao.insert(record)
+
+    /** One-shot read of the full history, newest first (e.g. for CSV export). */
+    suspend fun getCheckHistory(): List<CheckRecordEntity> = checkHistoryDao.getAll()
+
+    /** Every check recorded by one trial run, oldest first. */
+    suspend fun getTrialRunRecords(trialRunId: Long): List<CheckRecordEntity> =
+        checkHistoryDao.getByTrialRun(trialRunId)
+
+    suspend fun deleteCheckRecord(id: Long) {
+        checkHistoryDao.deleteById(id)
+    }
+
+    suspend fun clearCheckHistory() {
+        checkHistoryDao.clear()
+    }
+
     fun buildingNamesAndCounts(spots: List<SavedSpotEntity>): List<Pair<String, Int>> =
         Companion.buildingNamesAndCounts(spots)
 
@@ -113,7 +135,7 @@ class KonekRepository(
     companion object {
         fun create(context: Context): KonekRepository {
             val db = KonekDatabase.getInstance(context)
-            return KonekRepository(db.spotDao(), db.switchLogDao())
+            return KonekRepository(db.spotDao(), db.switchLogDao(), db.checkHistoryDao())
         }
 
         /**

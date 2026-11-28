@@ -410,9 +410,11 @@ private fun KoniAnimatedVectorRig(
             val auraRadius = size.minDimension * 0.47f * auraScale
             drawCircle(
                 brush = Brush.radialGradient(
+                    // Translucent halo (matches koni.riv AuraShape opacity 0.28) so Koni
+                    // sits on light, dark and colored verdict fields without a pale plate.
                     colors = listOf(
-                        animatedAuraColor,
-                        animatedAuraColor.copy(alpha = 0.85f),
+                        animatedAuraColor.copy(alpha = 0.30f),
+                        animatedAuraColor.copy(alpha = 0.24f),
                     ),
                     center = center,
                     radius = auraRadius,

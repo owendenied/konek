@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
@@ -102,8 +103,9 @@ fun KonekStaggeredItem(
     val density = LocalDensity.current
     val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
     val startOffsetPx = remember(density) { with(density) { 10.dp.toPx() } }
+    val inspection = LocalInspectionMode.current
 
-    var visible by remember { mutableStateOf(false) }
+    var visible by remember { mutableStateOf(inspection) }
     LaunchedEffect(Unit) {
         if (!reducedMotion && index > 0) {
             delay((index.coerceAtMost(5) * 40).toLong())

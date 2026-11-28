@@ -22,3 +22,6 @@ captures/
 .DS_Store
 Thumbs.db
 *.log
+
+# Screenshots that show a personal Wi-Fi name or contacts
+evidence/private/

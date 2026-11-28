@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static launcher shortcut. The extra name must match LaunchRequests.EXTRA_START_CHECK. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_check"
+        android:shortcutId="check_connection"
+        android:shortcutLongLabel="@string/shortcut_check_long"
+        android:shortcutShortLabel="@string/shortcut_check_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.group5.konek.MainActivity"
+            android:targetPackage="com.group5.konek">
+            <extra
+                android:name="konek.start_check"
+                android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

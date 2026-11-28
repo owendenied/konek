@@ -1,0 +1,10 @@
+captured_at_phone: 2026-11-28 23:22:24 PST
+model: TECNO TECNO CN7c
+android: 16 (API 36)
+fingerprint: TECNO/CN7c-OP/TECNO-CN7c:16/BP2A.250605.031.A3/301600072:user/release-keys
+versionCode=1 minSdk=26 targetSdk=35
+versionName=1.0
+lastUpdateTime=2026-11-28 23:13:19
+wifi: Wi-Fi standard: 11ax;RSSI: -38;Link speed: 103Mbps;Link speed: 103Mbps;Link speed: 286Mbps;Link speed: 108Mbps;Link speed: 286Mbps;Frequency: 2442MHz;
+operators: GLOBE,SMART ; rat: LTE,LTE
+default data subId: 2 (SMART) per telephony.registry mActiveDataSubId

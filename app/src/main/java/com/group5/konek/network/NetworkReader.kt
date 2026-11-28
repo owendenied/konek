@@ -12,6 +12,8 @@ import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
+import android.telephony.CellIdentityNr
+import android.telephony.CellInfo
 import android.telephony.CellInfoGsm
 import android.telephony.CellInfoLte
 import android.telephony.CellInfoNr
@@ -20,6 +22,7 @@ import android.telephony.CellSignalStrengthGsm
 import android.telephony.CellSignalStrengthLte
 import android.telephony.CellSignalStrengthNr
 import android.telephony.CellSignalStrengthWcdma
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import com.group5.konek.domain.NetworkSnapshot
@@ -173,8 +176,8 @@ class NetworkReader(context: Context) {
             null
         }
 
-        // Prefer transportInfo on API 31+, but fall back to WifiManager when transportInfo redacts SSID
-        // or when Wi-Fi is in standby rather than the active default network.
+        // transportInfo on API 31+ is used for the SSID (it carries it with FLAG_INCLUDE_LOCATION_INFO),
+        // falling back to WifiManager when it is redacted or Wi-Fi is in standby.
         val primaryWifiInfo = capsWifiInfo ?: legacyWifiInfo
         val ssidSourceInfo = when {
             capsWifiInfo != null && !isUnknownSsid(capsWifiInfo.ssid) -> capsWifiInfo
@@ -182,8 +185,13 @@ class NetworkReader(context: Context) {
             else -> primaryWifiInfo
         }
 
-        val rssi = primaryWifiInfo?.rssi?.takeIf { it in -126..-1 }
-            ?: legacyWifiInfo?.rssi?.takeIf { it in -126..-1 }
+        // RSSI, frequency and link speed come from WifiManager first. Its WifiInfo is updated on
+        // every framework RSSI poll. The copy inside NetworkCapabilities.transportInfo is only
+        // re-sent when the signal level (0-4 bars) changes, so its RSSI can stay the same for
+        // minutes while the real value moves by several dB (Hot and Cold R4 failure).
+        val liveWifiInfo = legacyWifiInfo?.takeIf { it.rssi in -126..-1 } ?: primaryWifiInfo
+        val rssi = legacyWifiInfo?.rssi?.takeIf { it in -126..-1 }
+            ?: capsWifiInfo?.rssi?.takeIf { it in -126..-1 }
         val isWifiAssociated = isWifiInUse ||
             (primaryWifiInfo != null && primaryWifiInfo.networkId != -1 && rssi != null)
 
@@ -197,7 +205,7 @@ class NetworkReader(context: Context) {
             )
         }
 
-        val frequency = primaryWifiInfo?.frequency ?: legacyWifiInfo?.frequency ?: -1
+        val frequency = liveWifiInfo?.frequency ?: -1
         val band = when (frequency) {
             in 2400..2500 -> "2.4 GHz"
             in 4900..5900 -> "5 GHz"
@@ -205,10 +213,10 @@ class NetworkReader(context: Context) {
             else -> null
         }
 
-        val linkSpeed = (primaryWifiInfo?.linkSpeed ?: legacyWifiInfo?.linkSpeed ?: -1)
+        val linkSpeed = (liveWifiInfo?.linkSpeed ?: -1)
             .takeIf { it > 0 }
 
-        val standard = readWifiStandard(primaryWifiInfo ?: legacyWifiInfo)
+        val standard = readWifiStandard(liveWifiInfo)
 
         val rawSsid = ssidSourceInfo?.ssid?.removeSurrounding("\"")?.trim()
         val ssid = if (!hasLocationPermission || isUnknownSsid(rawSsid)) {
@@ -248,9 +256,26 @@ class NetworkReader(context: Context) {
         }
     }
 
+    /**
+     * TelephonyManager bound to the subscription that carries mobile data. The plain system
+     * TelephonyManager answers getSignalStrength() for the default (voice) subscription, which on
+     * a dual-SIM phone can be the other SIM. Every screen reads the cellular signal through this,
+     * so the Network tab, checks, Test lab rows and Hot and Cold all show the data SIM.
+     */
+    private fun dataTelephonyManager(): TelephonyManager? {
+        val tm = telephonyManager ?: return null
+        val subId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            SubscriptionManager.getActiveDataSubscriptionId()
+        } else {
+            SubscriptionManager.getDefaultDataSubscriptionId()
+        }
+        if (subId == SubscriptionManager.INVALID_SUBSCRIPTION_ID) return tm
+        return runCatching { tm.createForSubscriptionId(subId) }.getOrDefault(tm)
+    }
+
     @SuppressLint("MissingPermission")
     private fun readMobileDetails(): MobileDetails {
-        val tm = telephonyManager ?: return MobileDetails(networkType = null, rsrpDbm = null)
+        val tm = dataTelephonyManager() ?: return MobileDetails(networkType = null, rsrpDbm = null)
 
         val networkType = if (hasPermission(Manifest.permission.READ_PHONE_STATE)) {
             try {
@@ -304,10 +329,18 @@ class NetworkReader(context: Context) {
         if (hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||
             hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
         ) {
-            val cells = try {
+            val registered = try {
                 tm.allCellInfo.orEmpty().filter { it.isRegistered }
             } catch (_: SecurityException) {
                 emptyList()
+            }
+            // allCellInfo lists the serving cells of every SIM. Keep the data SIM's network
+            // (matched by MCC+MNC) when it can be told apart.
+            val dataOperator = runCatching { tm.networkOperator }.getOrNull().orEmpty()
+            val cells = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && dataOperator.isNotBlank()) {
+                registered.filter { cellOperator(it) == dataOperator }.ifEmpty { registered }
+            } else {
+                registered
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -332,6 +365,24 @@ class NetworkReader(context: Context) {
             if (fallback != null) return fallback
         }
 
+        return null
+    }
+
+    private fun cellOperator(cell: CellInfo): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        val identity = when (cell) {
+            is CellInfoLte -> cell.cellIdentity.mobileNetworkOperator
+            is CellInfoWcdma -> cell.cellIdentity.mobileNetworkOperator
+            is CellInfoGsm -> cell.cellIdentity.mobileNetworkOperator
+            else -> null
+        }
+        if (identity != null) return identity
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && cell is CellInfoNr) {
+            val nr = cell.cellIdentity as? CellIdentityNr ?: return null
+            val mcc = nr.mccString ?: return null
+            val mnc = nr.mncString ?: return null
+            return mcc + mnc
+        }
         return null
     }
 

@@ -315,7 +315,7 @@
         </Shape>
 
         <!-- 5. Soft Outer Aura Backdrop Circle (radius 214 -> diameter 428, safely inside 512x512) -->
-        <Shape x="256" y="256" opacity="1" name="AuraShape" id="0:104">
+        <Shape x="256" y="256" opacity="0.28" name="AuraShape" id="0:104">
             <Ellipse width="428" height="428" name="AuraCircle"/>
             <Fill name="AuraFill">
                 <SolidColor colorValue="FFFCE8DC" name="AuraColor" id="0:103"/>
@@ -422,7 +422,7 @@
             </KeyedObject>
             <KeyedObject objectId="0:104">
                 <KeyedProperty property="opacity">
-                    <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.28" frame="0" interpolationType="hold"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
@@ -609,7 +609,7 @@
             </KeyedObject>
             <KeyedObject objectId="0:104">
                 <KeyedProperty property="opacity">
-                    <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.28" frame="0" interpolationType="hold"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="0.98" frame="0" interpolationType="cubic">
@@ -1405,7 +1405,7 @@
             </KeyedObject>
             <KeyedObject objectId="0:104">
                 <KeyedProperty property="opacity">
-                    <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.28" frame="0" interpolationType="hold"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
@@ -1594,7 +1594,7 @@
             </KeyedObject>
             <KeyedObject objectId="0:104">
                 <KeyedProperty property="opacity">
-                    <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.28" frame="0" interpolationType="hold"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
@@ -1768,7 +1768,7 @@
             </KeyedObject>
             <KeyedObject objectId="0:104">
                 <KeyedProperty property="opacity">
-                    <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.28" frame="0" interpolationType="hold"/>
                 </KeyedProperty>
                 <KeyedProperty property="scaleX">
                     <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>

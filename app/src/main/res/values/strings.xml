@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">Konek</string>
+    <string name="tile_label">Konek</string>
+    <string name="shortcut_check_short">Check connection</string>
+    <string name="shortcut_check_long">Check my connection now</string>
 </resources>

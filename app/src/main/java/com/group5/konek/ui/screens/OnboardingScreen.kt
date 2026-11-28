@@ -3,8 +3,9 @@ package com.group5.konek.ui.screens
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,72 +23,67 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.group5.konek.ui.components.KonekEaseOut
+import com.group5.konek.ui.components.KonekGroup
+import com.group5.konek.ui.components.KonekIconButton
+import com.group5.konek.ui.components.KonekListRow
+import com.group5.konek.ui.components.KonekPill
+import com.group5.konek.ui.components.KonekPrimaryButton
 import com.group5.konek.ui.components.KonekStaggeredItem
+import com.group5.konek.ui.components.KonekTextButton
 import com.group5.konek.ui.components.KoniAvatar
 import com.group5.konek.ui.components.KoniMood
-import com.group5.konek.ui.components.konekPressScale
-import com.group5.konek.ui.theme.KonekBackground
-import com.group5.konek.ui.theme.KonekBorder
-import com.group5.konek.ui.theme.KonekCircleWarmBg
-import com.group5.konek.ui.theme.KonekFairAmber
-import com.group5.konek.ui.theme.KonekFairPillBg
-import com.group5.konek.ui.theme.KonekGoodGreen
-import com.group5.konek.ui.theme.KonekGoodPillBg
-import com.group5.konek.ui.theme.KonekNavy
-import com.group5.konek.ui.theme.KonekPoorCoral
-import com.group5.konek.ui.theme.KonekPoorPillBg
-import com.group5.konek.ui.theme.KonekPrimaryOrange
-import com.group5.konek.ui.theme.KonekSurface
-import com.group5.konek.ui.theme.KonekTextMuted
-import com.group5.konek.ui.theme.KonekTrackGrey
+import com.group5.konek.ui.components.isReducedMotionEnabled
+import com.group5.konek.ui.theme.KonekShape
+import com.group5.konek.ui.theme.KonekSpace
+import com.group5.konek.ui.theme.KonekTheme
 import kotlinx.coroutines.launch
 
 /**
- * Three-step onboarding flow introducing Koni, explaining the 5-second low-data check,
- * and requesting optional Phone / Location permissions for cellular type and Wi-Fi SSID.
+ * Three-step onboarding: meet Koni, how the 5-second low-data check works, and the two
+ * optional permissions (Phone for LTE/5G, Location for the Wi-Fi name).
  */
 @Composable
 fun OnboardingScreen(
     onFinishOnboarding: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialPage: Int = 0
 ) {
-    val pagerState = rememberPagerState(pageCount = { 3 })
+    val colors = KonekTheme.colors
+    val pagerState = rememberPagerState(initialPage = initialPage.coerceIn(0, 2), pageCount = { 3 })
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
+    val finishWithHaptic = {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onFinishOnboarding()
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -98,61 +94,38 @@ fun OnboardingScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(KonekBackground)
+            .background(colors.background)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 16.dp)
+            .padding(horizontal = KonekSpace.gutter)
+            .padding(top = KonekSpace.sm, bottom = KonekSpace.md)
     ) {
-        // Top navigation row: Back button on steps 2-3, Skip on all steps
+        // Back on steps 2-3, Skip on every step.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .height(56.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (pagerState.currentPage > 0) {
-                Surface(
+                KonekIconButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         scope.launch {
                             pagerState.animateScrollToPage(pagerState.currentPage - 1)
                         }
-                    },
-                    shape = CircleShape,
-                    color = KonekSurface,
-                    border = BorderStroke(1.dp, KonekBorder),
-                    modifier = Modifier
-                        .size(44.dp)
-                        .konekPressScale(0.93f)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = "Back",
-                            tint = KonekNavy,
-                            modifier = Modifier.size(26.dp)
-                        )
                     }
-                }
-            } else {
-                Spacer(modifier = Modifier.size(44.dp))
-            }
-
-            TextButton(
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onFinishOnboarding()
-                }
-            ) {
-                Text(
-                    text = "Skip",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        color = KonekTextMuted
-                    )
                 )
+            } else {
+                Spacer(modifier = Modifier.size(48.dp))
             }
+            Spacer(modifier = Modifier.weight(1f))
+            KonekTextButton(
+                text = "Skip",
+                onClick = finishWithHaptic,
+                color = colors.muted
+            )
         }
 
         HorizontalPager(
@@ -168,33 +141,19 @@ fun OnboardingScreen(
             }
         }
 
-        // Pager indicator dots
-        Row(
+        PageIndicator(
+            pageCount = 3,
+            currentPage = pagerState.currentPage,
+            reducedMotion = reducedMotion,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 18.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            repeat(3) { index ->
-                val isSelected = pagerState.currentPage == index
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 4.dp)
-                        .height(8.dp)
-                        .width(if (isSelected) 24.dp else 8.dp)
-                        .clip(CircleShape)
-                        .background(if (isSelected) KonekPrimaryOrange else KonekTrackGrey)
-                        .animateContentSize()
-                )
-            }
-        }
+                .padding(vertical = KonekSpace.lg)
+        )
 
-        // Primary CTA button
         val isLastPage = pagerState.currentPage == 2
-        Button(
+        KonekPrimaryButton(
+            text = if (isLastPage) "Allow and start" else "Next",
             onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 if (isLastPage) {
                     permissionLauncher.launch(
                         arrayOf(
@@ -208,27 +167,10 @@ fun OnboardingScreen(
                     }
                 }
             },
-            shape = RoundedCornerShape(28.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = KonekPrimaryOrange,
-                contentColor = KonekNavy
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .konekPressScale(0.96f)
-        ) {
-            Text(
-                text = if (isLastPage) "Allow optional permissions" else "Next",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    color = KonekNavy
-                )
-            )
-        }
+            modifier = Modifier.fillMaxWidth()
+        )
 
-        // Secondary "Maybe later" action on permission step (reserve consistent height on earlier pages)
+        // "Maybe later" on the permission step; reserve the height on earlier steps.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -236,20 +178,170 @@ fun OnboardingScreen(
             contentAlignment = Alignment.Center
         ) {
             if (isLastPage) {
-                TextButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onFinishOnboarding()
-                    }
+                KonekTextButton(
+                    text = "Maybe later",
+                    onClick = finishWithHaptic,
+                    color = colors.ink
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageIndicator(
+    pageCount: Int,
+    currentPage: Int,
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = KonekTheme.colors
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(pageCount) { index ->
+            val isSelected = index == currentPage
+            val width by animateDpAsState(
+                targetValue = if (isSelected) 24.dp else 8.dp,
+                animationSpec = tween(if (reducedMotion) 0 else 220, easing = KonekEaseOut),
+                label = "dotWidth$index"
+            )
+            val color by animateColorAsState(
+                targetValue = if (isSelected) colors.primary else colors.muted.copy(alpha = 0.3f),
+                animationSpec = tween(if (reducedMotion) 0 else 220, easing = KonekEaseOut),
+                label = "dotColor$index"
+            )
+            Box(
+                modifier = Modifier
+                    .height(8.dp)
+                    .width(width)
+                    .clip(KonekShape.Pill)
+                    .background(color)
+            )
+        }
+    }
+}
+
+/** Shared page frame: one Koni, headline, muted body, optional content below. */
+@Composable
+private fun OnboardingPage(
+    mood: KoniMood,
+    koniSize: Dp,
+    title: String,
+    body: String,
+    content: @Composable () -> Unit = {}
+) {
+    val colors = KonekTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = KonekSpace.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        KoniAvatar(mood = mood, size = koniSize)
+        Spacer(modifier = Modifier.height(KonekSpace.xl))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineLarge,
+            color = colors.ink,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(KonekSpace.md))
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.muted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = KonekSpace.sm)
+        )
+        content()
+    }
+}
+
+@Composable
+private fun OnboardingWelcomePage() {
+    OnboardingPage(
+        mood = KoniMood.WAVE,
+        koniSize = 200.dp,
+        title = "Hi, I’m Koni!",
+        body = "I check if your Wi-Fi or mobile data is good enough for what you want to do, like an online quiz or a video call."
+    )
+}
+
+@Composable
+private fun OnboardingHowItWorksPage() {
+    OnboardingPage(
+        mood = KoniMood.CHECKING,
+        koniSize = 120.dp,
+        title = "How Konek works",
+        body = "Three fast steps before your quiz, call, or file upload, all in under 6 seconds."
+    ) {
+        Spacer(modifier = Modifier.height(KonekSpace.xl))
+        KonekStaggeredItem(index = 0) {
+            KonekGroup {
+                StepRow(
+                    icon = Icons.Rounded.TouchApp,
+                    title = "Pick your activity",
+                    supporting = "Messaging, online quiz, video call, mobile games, or submitting a file.",
+                    showDivider = true
+                )
+                StepRow(
+                    icon = Icons.Rounded.Speed,
+                    title = "Tiny 5-second test",
+                    supporting = "Lightweight checks under 20 KB measure latency, jitter, and drops.",
+                    showDivider = true
+                )
+                StepRow(
+                    icon = Icons.Rounded.BookmarkAdd,
+                    title = "Save and find better spots",
+                    supporting = "Rank spots per building, or walk around with Hot and Cold using zero data.",
+                    showDivider = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingPermissionsPage() {
+    val colors = KonekTheme.colors
+    OnboardingPage(
+        mood = KoniMood.GOOD,
+        koniSize = 120.dp,
+        title = "Before we start",
+        body = "Here’s what Konek reads. Nothing leaves your phone, and each check uses less than 20 KB."
+    ) {
+        Spacer(modifier = Modifier.height(KonekSpace.xl))
+        KonekStaggeredItem(index = 0) {
+            KonekGroup {
+                KonekListRow(
+                    title = "Signal strength",
+                    supporting = "Always on. No permission needed.",
+                    leadingIcon = Icons.Rounded.Wifi,
+                    leadingTint = colors.onGoodField,
+                    leadingContainer = colors.goodField,
+                    showDivider = true
                 ) {
-                    Text(
-                        text = "Maybe later",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = KonekNavy
-                        )
-                    )
+                    KonekPill(text = "On", modifier = Modifier.height(24.dp))
+                }
+                KonekListRow(
+                    title = "Mobile network type",
+                    supporting = "Phone permission shows if you’re on LTE or 5G.",
+                    leadingIcon = Icons.Rounded.Smartphone,
+                    showDivider = true
+                ) {
+                    KonekPill(text = "Optional", modifier = Modifier.height(24.dp))
+                }
+                KonekListRow(
+                    title = "Wi-Fi name",
+                    supporting = "Needs Location to read the Wi-Fi name. We never track you.",
+                    leadingIcon = Icons.Rounded.LocationOn
+                ) {
+                    KonekPill(text = "Optional", modifier = Modifier.height(24.dp))
                 }
             }
         }
@@ -257,243 +349,11 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun OnboardingWelcomePage() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        KoniAvatar(
-            mood = KoniMood.WAVE,
-            size = 216.dp
-        )
-        Spacer(modifier = Modifier.height(32.dp))
-        Text(
-            text = "Hi, I’m Koni!",
-            style = MaterialTheme.typography.headlineLarge.copy(
-                fontSize = 28.sp,
-                fontWeight = FontWeight.ExtraBold
-            ),
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = "I check if your Wi-Fi or mobile data is good enough for what you want to do, like an online quiz or a video call.",
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = 16.sp,
-                lineHeight = 24.sp,
-                color = KonekTextMuted
-            ),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 12.dp)
-        )
-    }
-}
-
-@Composable
-private fun OnboardingHowItWorksPage() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 8.dp),
-        horizontalAlignment = Alignment.Start
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            KoniAvatar(
-                mood = KoniMood.CHECKING,
-                size = 64.dp
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = "How Konek works",
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            )
-        }
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = "Three fast steps before your quiz, call, or file submission — all under 6 seconds.",
-            style = MaterialTheme.typography.bodyLarge.copy(
-                lineHeight = 22.sp,
-                color = KonekTextMuted
-            )
-        )
-        Spacer(modifier = Modifier.height(22.dp))
-
-        KonekStaggeredItem(index = 0) {
-            OnboardingInfoCard(
-                icon = Icons.Rounded.TouchApp,
-                iconBg = KonekCircleWarmBg,
-                iconTint = Color(0xFFC55D27),
-                title = "1. Pick your activity",
-                optionalTag = null,
-                description = "Choose Messaging, Online quiz, Video call, Mobile games, or Submit a file."
-            )
-        }
-        Spacer(modifier = Modifier.height(14.dp))
-        KonekStaggeredItem(index = 1) {
-            OnboardingInfoCard(
-                icon = Icons.Rounded.Speed,
-                iconBg = KonekGoodPillBg,
-                iconTint = KonekGoodGreen,
-                title = "2. Tiny 5-second test",
-                optionalTag = null,
-                description = "Konek sends lightweight 204 checks using less than 20 KB to measure latency, jitter, and drops."
-            )
-        }
-        Spacer(modifier = Modifier.height(14.dp))
-        KonekStaggeredItem(index = 2) {
-            OnboardingInfoCard(
-                icon = Icons.Rounded.BookmarkAdd,
-                iconBg = KonekFairPillBg,
-                iconTint = KonekFairAmber,
-                title = "3. Save & find better spots",
-                optionalTag = null,
-                description = "Rank spots per building, or use Hot and Cold mode with zero mobile data."
-            )
-        }
-    }
-}
-
-@Composable
-private fun OnboardingPermissionsPage() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 8.dp),
-        horizontalAlignment = Alignment.Start
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            KoniAvatar(
-                mood = KoniMood.WAVE,
-                size = 62.dp
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = "Before we start",
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            )
-        }
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = "Here is what Konek reads. Nothing leaves your phone, and each check uses less than 20 KB of data.",
-            style = MaterialTheme.typography.bodyLarge.copy(
-                lineHeight = 22.sp,
-                color = KonekTextMuted
-            )
-        )
-        Spacer(modifier = Modifier.height(22.dp))
-
-        KonekStaggeredItem(index = 0) {
-            OnboardingInfoCard(
-                icon = Icons.Rounded.Wifi,
-                iconBg = KonekGoodPillBg,
-                iconTint = KonekGoodGreen,
-                title = "Signal strength",
-                optionalTag = null,
-                description = "Always on. No permission needed."
-            )
-        }
-        Spacer(modifier = Modifier.height(14.dp))
-        KonekStaggeredItem(index = 1) {
-            OnboardingInfoCard(
-                icon = Icons.Rounded.Smartphone,
-                iconBg = KonekFairPillBg,
-                iconTint = KonekFairAmber,
-                title = "Mobile network type",
-                optionalTag = " (optional)",
-                description = "Shows if you are on LTE or 5G. Needs the Phone permission."
-            )
-        }
-        Spacer(modifier = Modifier.height(14.dp))
-        KonekStaggeredItem(index = 2) {
-            OnboardingInfoCard(
-                icon = Icons.Rounded.LocationOn,
-                iconBg = KonekPoorPillBg,
-                iconTint = KonekPoorCoral,
-                title = "Wi-Fi name",
-                optionalTag = " (optional)",
-                description = "Android needs Location to show the Wi-Fi name. We never track where you are."
-            )
-        }
-    }
-}
-
-@Composable
-private fun OnboardingInfoCard(
-    icon: ImageVector,
-    iconBg: Color,
-    iconTint: Color,
-    title: String,
-    optionalTag: String?,
-    description: String
-) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = KonekSurface,
-        border = BorderStroke(1.dp, KonekBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = KonekNavy)) {
-                            append(title)
-                        }
-                        if (!optionalTag.isNullOrEmpty()) {
-                            withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = KonekTextMuted)) {
-                                append(optionalTag)
-                            }
-                        }
-                    },
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        lineHeight = 20.sp,
-                        color = KonekTextMuted
-                    )
-                )
-            }
-        }
-    }
+private fun StepRow(icon: ImageVector, title: String, supporting: String, showDivider: Boolean) {
+    KonekListRow(
+        title = title,
+        supporting = supporting,
+        leadingIcon = icon,
+        showDivider = showDivider
+    )
 }

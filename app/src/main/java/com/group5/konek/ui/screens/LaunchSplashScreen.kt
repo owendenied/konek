@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,10 +16,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,28 +29,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.group5.konek.ui.components.KonekEaseOut
 import com.group5.konek.ui.components.KoniAvatar
 import com.group5.konek.ui.components.KoniMood
 import com.group5.konek.ui.components.isReducedMotionEnabled
-import com.group5.konek.ui.theme.KonekBackground
-import com.group5.konek.ui.theme.KonekCircleWarmBg
-import com.group5.konek.ui.theme.KonekNavy
-import com.group5.konek.ui.theme.KonekPrimaryOrange
-import com.group5.konek.ui.theme.KonekTextMuted
-import com.group5.konek.ui.theme.KonekTrackGrey
+import com.group5.konek.ui.theme.KonekShape
+import com.group5.konek.ui.theme.KonekSpace
+import com.group5.konek.ui.theme.KonekTheme
 import kotlinx.coroutines.delay
 
 /**
- * Custom intentional cold-start brand splash displaying Koni over a warm terracotta glow,
- * Plus Jakarta Sans wordmark, live hydration tagline, and ease-out progress pill.
+ * Cold-start brand splash: Koni, the Konek wordmark, a status line, and a thin progress track.
+ * Reads only theme colors so it works in light and dark.
  */
 @Composable
 fun LaunchSplashScreen(
@@ -64,8 +55,10 @@ fun LaunchSplashScreen(
     val context = LocalContext.current
     val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
 
-    var entered by remember { mutableStateOf(false) }
-    var progressTarget by remember { mutableStateOf(0f) }
+    // Previews and screenshot tests render the settled entrance (they never run the effect's delays).
+    val inspection = LocalInspectionMode.current
+    var entered by remember { mutableStateOf(inspection) }
+    var progressTarget by remember { mutableStateOf(if (inspection) 0.68f else 0f) }
     var readyLabelVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -108,10 +101,11 @@ fun LaunchSplashScreen(
         label = "splashProgress"
     )
 
+    val colors = KonekTheme.colors
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(KonekBackground)
+            .background(colors.background)
             .statusBarsPadding()
             .navigationBarsPadding(),
         contentAlignment = Alignment.Center
@@ -120,51 +114,27 @@ fun LaunchSplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Box(
-                modifier = Modifier.size(240.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                KonekPrimaryOrange.copy(alpha = 0.22f),
-                                KonekCircleWarmBg.copy(alpha = 0.55f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-                }
-
-                KoniAvatar(
-                    mood = KoniMood.WAVE,
-                    size = 164.dp,
-                    interactive = false,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = avatarAlpha
-                        scaleX = avatarScale
-                        scaleY = avatarScale
-                    }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = "Konek",
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = 32.sp,
-                    lineHeight = 36.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.6).sp,
-                    color = KonekNavy
-                ),
+            KoniAvatar(
+                mood = KoniMood.WAVE,
+                size = 168.dp,
+                interactive = false,
                 modifier = Modifier.graphicsLayer {
                     alpha = avatarAlpha
+                    scaleX = avatarScale
+                    scaleY = avatarScale
                 }
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(KonekSpace.xl))
+
+            Text(
+                text = "Konek",
+                style = MaterialTheme.typography.headlineMedium,
+                color = colors.ink,
+                modifier = Modifier.graphicsLayer { alpha = avatarAlpha }
+            )
+
+            Spacer(modifier = Modifier.height(KonekSpace.xs))
 
             AnimatedContent(
                 targetState = readyLabelVisible,
@@ -174,30 +144,27 @@ fun LaunchSplashScreen(
                 label = "splashTagline"
             ) { isReady ->
                 Text(
-                    text = if (isReady) "Ready" else "Reading your connection...",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = KonekTextMuted
-                    )
+                    text = if (isReady) "Ready" else "Reading your connection…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted
                 )
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(KonekSpace.xl))
 
             Box(
                 modifier = Modifier
                     .width(120.dp)
                     .height(4.dp)
-                    .clip(CircleShape)
-                    .background(KonekTrackGrey)
+                    .clip(KonekShape.Pill)
+                    .background(colors.surfaceHigh)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(animatedProgress.coerceIn(0f, 1f))
-                        .clip(CircleShape)
-                        .background(KonekPrimaryOrange)
+                        .clip(KonekShape.Pill)
+                        .background(colors.primary)
                 )
             }
         }

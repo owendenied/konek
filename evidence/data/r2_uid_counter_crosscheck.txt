@@ -1,0 +1,10 @@
+R2 cross-check: Konek uid 10325 kernel per-uid byte counters (dumpsys netstats mAppUidStatsMap) around the mobile-data 10-trial Test lab run
+format: phone_epoch_ms rxBytes rxPackets txBytes txPackets
+before: 1795880174733 54836 485 40526 343
+after:  1795880232232 79996 798 61558 558
+delta: rx 25160 B + tx 21032 B = 46192 B = 45.1 KB over the whole run (includes the 1.5 s gaps); app's sum of dataUsedKb for the 10 trials = 44.7 KB
+
+Single Video call check on mobile data (history id 15, app dataUsedKb 7.1):
+before: 1795879546668 50740 444 36968 310
+after:  1795879562451 54680 482 40346 340
+delta: rx 3940 B + tx 3378 B = 7318 B = 7.15 KB
