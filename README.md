@@ -45,6 +45,8 @@
 
 ## Screens
 
+<div align="center">
+
 <table>
   <tr>
     <td align="center" width="33%"><img src="docs/screenshots/check.png" width="200" alt="Check screen with the activity picker"><br><b>Pick an activity</b><br><sub>Choose what you are about to do</sub></td>
@@ -59,6 +61,8 @@
 </table>
 
 <sub>Screenshots from a TECNO CN7c running Android 16.</sub>
+
+</div>
 
 ## What it does
 
@@ -268,12 +272,16 @@ konek/
 
 The UI follows the "Signal field" design system in [`DESIGN.md`](DESIGN.md): the grade fills a full-width color panel, surfaces are tonal with no borders, each screen has one primary action, and both themes follow the system setting.
 
+<div align="center">
+
 <table>
   <tr>
     <td align="center"><img src="docs/screenshots/check.png" width="180" alt="Check screen in the light theme"><br><sub>Light</sub></td>
     <td align="center"><img src="docs/screenshots/dark-check.png" width="180" alt="Check screen in the dark theme"><br><sub>Dark</sub></td>
   </tr>
 </table>
+
+</div>
 
 Koni is a Rive animation with an eight-mood state machine and a Compose fallback. [`docs/koni-animation.md`](docs/koni-animation.md) covers the RML source, the state machine inputs and the Rive CLI commands to preview and publish it.
 
