@@ -38,8 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.konek.domain.ActivityType
@@ -57,6 +55,7 @@ import app.konek.ui.components.KoniMiniBadge
 import app.konek.ui.components.KoniMood
 import app.konek.ui.theme.KonekSpace
 import app.konek.ui.theme.KonekTheme
+import app.konek.ui.theme.balanced
 import app.konek.ui.theme.tabular
 
 // ---------- Copy helpers ----------
@@ -81,16 +80,13 @@ internal val ActivityType.forPhrase: String
         ActivityType.SUBMIT_FILE -> "submitting a file"
     }
 
-/** Verdict sentence for the picked activity, led by the grade ("Good for your online quiz"). */
-internal fun verdictSentence(activity: ActivityType, grade: ConnectionGrade): String = when (grade) {
-    ConnectionGrade.GOOD -> "Good for ${activity.forPhrase}"
-    ConnectionGrade.FAIR -> when (activity) {
-        ActivityType.MESSAGING -> "Fair for messaging, replies may lag"
-        ActivityType.SUBMIT_FILE -> "Fair for uploads, expect it to be slow"
-        else -> "Fair for ${activity.forPhrase}, expect some lag"
-    }
-    ConnectionGrade.POOR -> "Poor for ${activity.forPhrase}"
-}
+/**
+ * Verdict sentence for the picked activity, led by the grade ("Good for your online quiz").
+ * Kept to "<Grade> for <activity>" so it fits two lines on a 360dp phone; the reason line
+ * under it says what to expect (lag, slow uploads).
+ */
+internal fun verdictSentence(activity: ActivityType, grade: ConnectionGrade): String =
+    "${grade.label} for ${activity.forPhrase}"
 
 /** "Wi-Fi 5 GHz" / "Mobile data LTE" transport label for a finished check. */
 internal fun NetworkSnapshot.transportLabel(): String = when {
@@ -124,9 +120,6 @@ internal fun rttGrade(rttMs: Int): ConnectionGrade = when {
     rttMs <= 250 -> ConnectionGrade.FAIR
     else -> ConnectionGrade.POOR
 }
-
-/** Balanced line breaking for multi-line headlines (no one-word orphans). */
-internal fun TextStyle.balanced(): TextStyle = copy(lineBreak = LineBreak.Heading)
 
 // ---------- Settings intents (unchanged behavior) ----------
 
@@ -231,15 +224,19 @@ internal fun CheckTopRow(
             text = "Konek",
             style = MaterialTheme.typography.headlineSmall,
             color = KonekTheme.colors.ink,
+            maxLines = 1,
             modifier = Modifier.semantics { heading() }
         )
-        Spacer(Modifier.weight(1f))
-        KonekPill(
-            text = snapshot.statusPillText(),
-            icon = snapshot.statusIcon(),
-            onClick = onOpenDetails,
-            modifier = Modifier.minimumInteractiveComponentSize()
-        )
+        Spacer(Modifier.width(KonekSpace.md))
+        // The pill shrinks (and ellipsizes) before it can push into the wordmark.
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            KonekPill(
+                text = snapshot.statusPillText(),
+                icon = snapshot.statusIcon(),
+                onClick = onOpenDetails,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            )
+        }
     }
 }
 
@@ -328,7 +325,7 @@ internal fun CheckRecoveryTemplate(
             Spacer(Modifier.height(KonekSpace.sm))
             Text(
                 text = body,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.balanced(),
                 color = KonekTheme.colors.muted,
                 textAlign = TextAlign.Center
             )
@@ -348,7 +345,7 @@ internal fun CheckRecoveryTemplate(
                 Spacer(Modifier.height(KonekSpace.md))
                 Text(
                     text = footnote,
-                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    style = MaterialTheme.typography.labelMedium.tabular().balanced(),
                     color = KonekTheme.colors.muted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
@@ -378,8 +375,9 @@ internal fun CheckRecoveryTemplate(
     }
 }
 
-/** Gap between the five activity tiles (5 x 59dp tiles fit a 360dp screen with 20dp gutters). */
-internal val TileGap = Arrangement.spacedBy(6.dp)
+/** Gap between the activity tiles (5 x 59dp tiles fit a 360dp screen with 20dp gutters). */
+internal val TileGapSize = 6.dp
+internal val TileGap = Arrangement.spacedBy(TileGapSize)
 
 // ---------- Verdict reason line ----------
 
@@ -411,7 +409,7 @@ internal fun verdictReasonLine(evaluation: CheckEvaluation): String {
             1 -> "only 1 request dropped"
             else -> "only ${m.failedCount} requests dropped"
         }
-        return "Ayos dito! Fast replies (${m.latencyMs} ms) and $drops."
+        return "Ayos dito! Fast replies (${m.latencyMs}\u00A0ms) and $drops."
     }
 
     val allFailed = m.totalRequests > 0 && m.failedCount >= m.totalRequests
@@ -419,19 +417,24 @@ internal fun verdictReasonLine(evaluation: CheckEvaluation): String {
     val jitterOver = limits.jitterMs?.let { m.jitterMs.toFloat() / it } ?: 0f
     val signalWeak = limits.minSignalDbm != null && signal != null && signal < limits.minSignalDbm
     val isFair = evaluation.pickedGrade == ConnectionGrade.FAIR
-    val lost = "${m.failedCount} of ${m.totalRequests} requests failed."
+    // No-break spaces keep "3 of 10" and "96 ms" together when the line wraps.
+    val lost = "${m.failedCount}\u00A0of\u00A0${m.totalRequests} requests failed."
+    val latency = "${m.latencyMs}\u00A0ms"
+    val jitter = "${m.jitterMs}\u00A0ms"
+    val dbm = "$signal\u00A0dBm"
 
     return when {
         allFailed -> "Hirap dito. No request got through."
         m.failedCount > limits.failed ->
             if (isFair) "Pwede na, pero may konting hiccup: $lost" else "Hirap dito. ${lost.replaceFirstChar { it.uppercase() }}"
         latencyOver <= 1f && jitterOver <= 1f && signalWeak ->
-            if (isFair) "Pwede na, pero mahina ang signal ($signal dBm)." else "Hirap dito. The signal is weak ($signal dBm)."
+            if (isFair) "Pwede na, pero mahina ang signal ($dbm), so uploads may be slow."
+            else "Hirap dito. The signal is weak ($dbm)."
         jitterOver > latencyOver ->
-            if (isFair) "Pwede na, pero may konting lag: replies vary by ${m.jitterMs} ms."
-            else "Hirap dito. Replies jump around by ${m.jitterMs} ms."
+            if (isFair) "Pwede na, pero may konting lag: replies vary by $jitter."
+            else "Hirap dito. Replies jump around by $jitter."
         else ->
-            if (isFair) "Pwede na, pero may konting lag: replies take ${m.latencyMs} ms."
-            else "Hirap dito. Replies take ${m.latencyMs} ms."
+            if (isFair) "Pwede na, pero may konting lag: replies take $latency."
+            else "Hirap dito. Replies take $latency."
     }
 }

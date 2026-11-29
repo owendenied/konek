@@ -46,6 +46,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.konek.domain.ConnectionGrade
 import app.konek.domain.NetworkSnapshot
@@ -139,7 +141,7 @@ fun DetailsScreen(
                     )
                     PermissionRow(
                         label = "Wi-Fi name",
-                        value = snapshot.wifiSsid.ifBlank { "Hidden (needs Location)" },
+                        value = wrappableName(snapshot.wifiSsid).ifBlank { "Hidden (needs Location)" },
                         needsPermission = !hasLocationPermission,
                         showDivider = false,
                         onGrantClick = {
@@ -182,20 +184,25 @@ fun DetailsScreen(
                 Column {
                     KonekSectionTitle(text = "Last check")
                     if (lastMetrics != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(KonekSpace.sm)) {
-                            KonekMetricTile("Latency", "${lastMetrics.latencyMs}", unit = "ms", modifier = Modifier.weight(1f))
-                            KonekMetricTile("Jitter", "${lastMetrics.jitterMs}", unit = "ms", modifier = Modifier.weight(1f))
-                            KonekMetricTile(
-                                "Lost",
-                                "${lastMetrics.failedCount}/${lastMetrics.totalRequests}",
-                                modifier = Modifier.weight(1f)
-                            )
-                            KonekMetricTile(
-                                "Data",
-                                String.format(Locale.US, "%.1f", lastMetrics.dataUsedKb),
-                                unit = "KB",
-                                modifier = Modifier.weight(1f)
-                            )
+                        // 2 x 2 so "202 ms" and "18.4 KB" keep their units on a 360dp phone.
+                        Column(verticalArrangement = Arrangement.spacedBy(KonekSpace.sm)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(KonekSpace.sm)) {
+                                KonekMetricTile("Latency", "${lastMetrics.latencyMs}", unit = "ms", modifier = Modifier.weight(1f))
+                                KonekMetricTile("Jitter", "${lastMetrics.jitterMs}", unit = "ms", modifier = Modifier.weight(1f))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(KonekSpace.sm)) {
+                                KonekMetricTile(
+                                    "Lost",
+                                    "${lastMetrics.failedCount}/${lastMetrics.totalRequests}",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                KonekMetricTile(
+                                    "Data used",
+                                    String.format(Locale.US, "%.1f", lastMetrics.dataUsedKb),
+                                    unit = "KB",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     } else {
                         KonekGroup {
@@ -223,15 +230,10 @@ fun DetailsScreen(
                 KonekGroup(modifier = Modifier.padding(top = KonekSpace.xl)) {
                     KonekListRow(
                         title = "IP address",
+                        supporting = snapshot.ipAddress.ifBlank { "Unavailable" },
                         leadingIcon = Icons.Rounded.Lan,
                         showDivider = true
-                    ) {
-                        Text(
-                            text = snapshot.ipAddress.ifBlank { "Unavailable" },
-                            style = MaterialTheme.typography.titleSmall.tabular(),
-                            color = colors.ink
-                        )
-                    }
+                    )
                     KonekListRow(
                         title = "Switch log",
                         supporting = "$todaySwitchCount ${if (todaySwitchCount == 1) "switch" else "switches"} today",
@@ -402,7 +404,11 @@ private fun RowDivider() {
     HorizontalDivider(color = KonekTheme.colors.outline, modifier = Modifier.padding(start = KonekSpace.lg))
 }
 
-/** Label left, value (or custom trailing content) right. 52dp min height. */
+/**
+ * Label left, value (or custom trailing content) right. 52dp min height. When the two cannot
+ * share one line (a long Wi-Fi name, a large font) the value moves under the label instead of
+ * being cut off.
+ */
 @Composable
 private fun InfoRow(
     label: String,
@@ -413,35 +419,75 @@ private fun InfoRow(
 ) {
     val colors = KonekTheme.colors
     Column {
-        Row(
+        LabelValueLayout(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
                 .padding(horizontal = KonekSpace.lg, vertical = KonekSpace.sm),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.muted,
-                modifier = Modifier.padding(end = KonekSpace.md)
-            )
-            Spacer(Modifier.weight(1f))
-            if (trailing != null) {
-                trailing()
-            } else if (value != null) {
-                val style = MaterialTheme.typography.titleSmall
+            label = {
                 Text(
-                    text = value,
-                    style = if (tabular) style.tabular() else style,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted
                 )
+            },
+            value = {
+                if (trailing != null) {
+                    trailing()
+                } else if (value != null) {
+                    val style = MaterialTheme.typography.titleSmall
+                    Text(
+                        text = value,
+                        style = if (tabular) style.tabular() else style,
+                        color = colors.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        )
+        if (showDivider) RowDivider()
+    }
+}
+
+/**
+ * Places [label] and [value] side by side (value right-aligned) when both fit on one line at
+ * their natural width; otherwise stacks the value under the label, both start-aligned.
+ */
+@Composable
+private fun LabelValueLayout(
+    label: @Composable () -> Unit,
+    value: @Composable () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Layout(contents = listOf(label, value), modifier = modifier) { (labelMeasurables, valueMeasurables), constraints ->
+        val width = constraints.maxWidth
+        val gap = KonekSpace.md.roundToPx()
+        val labelM = labelMeasurables.first()
+        val valueM = valueMeasurables.firstOrNull()
+        val labelWidth = labelM.maxIntrinsicWidth(Constraints.Infinity)
+        val valueWidth = valueM?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
+        val loose = Constraints(maxWidth = width)
+        if (valueM == null || labelWidth + gap + valueWidth <= width) {
+            val valueP = valueM?.measure(loose)
+            val labelP = labelM.measure(Constraints(maxWidth = width - (valueP?.width ?: 0)))
+            val height = maxOf(labelP.height, valueP?.height ?: 0, constraints.minHeight)
+            layout(width, height) {
+                labelP.place(0, (height - labelP.height) / 2)
+                valueP?.place(width - valueP.width, (height - valueP.height) / 2)
+            }
+        } else {
+            val labelP = labelM.measure(loose)
+            val valueP = valueM.measure(loose)
+            val spacing = KonekSpace.xs.roundToPx()
+            val content = labelP.height + spacing + valueP.height
+            val height = maxOf(content, constraints.minHeight)
+            val top = (height - content) / 2
+            layout(width, height) {
+                labelP.place(0, top)
+                valueP.place(0, top + labelP.height + spacing)
             }
         }
-        if (showDivider) RowDivider()
     }
 }
 
@@ -459,11 +505,19 @@ private fun SignalRow(label: String, dbm: Int?, isCellular: Boolean, showDivider
             Text(
                 text = dbm?.let { "$it dBm" } ?: "N/A",
                 style = MaterialTheme.typography.titleSmall.tabular(),
-                color = KonekTheme.colors.ink
+                color = KonekTheme.colors.ink,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
 }
+
+/**
+ * Lets a long network name like "PLDTHOMEFIBR_5G_A1B2C3D4" wrap after its underscores (via a
+ * zero-width space) instead of being cut off with an ellipsis.
+ */
+private fun wrappableName(name: String): String = name.replace("_", "_\u200B")
 
 private fun signalQuality(dbm: Int, isCellular: Boolean): Pair<String, ConnectionGrade> =
     if (!isCellular) {
@@ -496,9 +550,9 @@ private fun PermissionRow(
             // 48dp touch target around a 36dp pill.
             Box(
                 modifier = Modifier
+                    .heightIn(min = 48.dp)
                     .clip(KonekShape.Pill)
-                    .clickable(onClickLabel = "Grant permission", onClick = onGrantClick)
-                    .heightIn(min = 48.dp),
+                    .clickable(onClickLabel = "Grant permission", onClick = onGrantClick),
                 contentAlignment = Alignment.Center
             ) {
                 KonekPill(
@@ -512,7 +566,7 @@ private fun PermissionRow(
                 text = value,
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.ink,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

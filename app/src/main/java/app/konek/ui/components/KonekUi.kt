@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,12 +40,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.konek.domain.ConnectionGrade
 import app.konek.ui.theme.KonekShape
 import app.konek.ui.theme.KonekSpace
 import app.konek.ui.theme.KonekTheme
+import app.konek.ui.theme.balanced
+import app.konek.ui.theme.tabular
 
 /*
  * Konek "Signal field" component kit. Screens compose these instead of hand-rolling
@@ -248,9 +256,9 @@ fun KonekTopBar(
             if (subtitle != null) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.balanced(),
                     color = KonekTheme.colors.muted,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -307,7 +315,11 @@ fun KonekGroup(
     }
 }
 
-/** A 56dp+ list row: optional leading icon disc, title/supporting text, trailing slot. */
+/**
+ * A 56dp+ list row: optional leading icon disc, title/supporting text, trailing slot.
+ * Titles wrap to [titleMaxLines] rather than truncating; [below] sits under the supporting
+ * text (e.g. a status chip that would crowd the trailing slot on a narrow phone).
+ */
 @Composable
 fun KonekListRow(
     title: String,
@@ -317,8 +329,10 @@ fun KonekListRow(
     leadingTint: Color = KonekTheme.colors.ink,
     leadingContainer: Color = KonekTheme.colors.surfaceHigh,
     showDivider: Boolean = false,
+    titleMaxLines: Int = 2,
     supportingMaxLines: Int = 2,
     onClick: (() -> Unit)? = null,
+    below: (@Composable () -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
     Column(modifier.fillMaxWidth()) {
@@ -347,17 +361,21 @@ fun KonekListRow(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = KonekTheme.colors.ink,
-                    maxLines = 1,
+                    maxLines = titleMaxLines,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (supporting != null) {
                     Text(
                         text = supporting,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.balanced(),
                         color = KonekTheme.colors.muted,
                         maxLines = supportingMaxLines,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+                if (below != null) {
+                    Spacer(Modifier.height(KonekSpace.xs))
+                    below()
                 }
             }
             Spacer(Modifier.width(KonekSpace.md))
@@ -383,7 +401,13 @@ fun GradeChip(grade: ConnectionGrade, modifier: Modifier = Modifier, label: Stri
             .background(grade.field())
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = grade.onField())
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = grade.onField(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -419,12 +443,18 @@ fun KonekPill(
             style = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
                 .copy(fontFeatureSettings = "tnum"),
             color = fg,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
 
-/** Metric tile: label over a tabular value with unit. Optional tap (e.g. open explainer). */
+/**
+ * Metric tile: label over a tabular value with unit. Optional tap (e.g. open explainer).
+ * Value and unit are one line that never wraps apart ("1240 ms"); when a long value meets a
+ * narrow tile and a large font, the line scales down to fit (no lower than 70 %) instead of
+ * clipping or breaking the unit onto two lines.
+ */
 @Composable
 fun KonekMetricTile(
     label: String,
@@ -442,27 +472,59 @@ fun KonekMetricTile(
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = KonekSpace.md, vertical = KonekSpace.md)
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = KonekTheme.colors.muted, maxLines = 1)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = KonekTheme.colors.muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
         Spacer(Modifier.height(2.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                color = valueColor,
-                maxLines = 1
-            )
-            if (unit != null) {
-                Spacer(Modifier.width(3.dp))
-                Text(
-                    text = unit,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = KonekTheme.colors.muted,
-                    modifier = Modifier.padding(bottom = 3.dp)
-                )
+        MetricValueLine(value = value, unit = unit, valueColor = valueColor)
+    }
+}
+
+/** "1240 ms" on one line, shrunk only as far as needed to fit the tile width. */
+@Composable
+private fun MetricValueLine(value: String, unit: String?, valueColor: Color) {
+    val valueStyle = MaterialTheme.typography.headlineSmall.tabular()
+    val unitStyle = MaterialTheme.typography.labelMedium
+    val unitColor = KonekTheme.colors.muted
+    val measurer = rememberTextMeasurer()
+
+    fun line(scale: Float): AnnotatedString = buildAnnotatedString {
+        withStyle(SpanStyle(fontSize = valueStyle.fontSize * scale)) { append(value) }
+        if (unit != null) {
+            withStyle(SpanStyle(fontSize = unitStyle.fontSize * scale, fontWeight = unitStyle.fontWeight, color = unitColor)) {
+                append("\u00A0")
+                append(unit)
             }
         }
     }
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val maxWidth = constraints.maxWidth
+        val scale = remember(value, unit, maxWidth, valueStyle, unitStyle) {
+            var s = 1f
+            while (s > MinMetricScale &&
+                measurer.measure(line(s), valueStyle, softWrap = false, maxLines = 1).size.width > maxWidth
+            ) {
+                s -= 0.05f
+            }
+            s.coerceAtLeast(MinMetricScale)
+        }
+        Text(
+            text = line(scale),
+            style = valueStyle,
+            color = valueColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
+
+private const val MinMetricScale = 0.7f
 
 /** Empty state: Koni + title + body + optional action. Used on every list screen. */
 @Composable
@@ -482,11 +544,16 @@ fun KonekEmptyState(
     ) {
         KoniAvatar(mood = mood, size = 132.dp, interactive = false)
         Spacer(Modifier.height(KonekSpace.lg))
-        Text(text = title, style = MaterialTheme.typography.titleLarge, color = KonekTheme.colors.ink)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = KonekTheme.colors.ink,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
         Spacer(Modifier.height(KonekSpace.xs))
         Text(
             text = body,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.balanced(),
             color = KonekTheme.colors.muted,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )

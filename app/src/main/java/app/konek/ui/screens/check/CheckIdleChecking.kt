@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -49,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.konek.domain.ActivityType
@@ -68,6 +71,7 @@ import app.konek.ui.screens.icon
 import app.konek.ui.theme.KonekShape
 import app.konek.ui.theme.KonekSpace
 import app.konek.ui.theme.KonekTheme
+import app.konek.ui.theme.balanced
 import app.konek.ui.theme.tabular
 
 // ---------- Idle ----------
@@ -157,28 +161,53 @@ internal fun CheckIdleContent(
     )
 }
 
-/** Five equal activity tiles in one row: icon over a short label, full name for accessibility. */
+/**
+ * Activity tiles: icon over a short label, full name for accessibility. Five equal tiles in
+ * one row; when the labels would not fit (narrow phone with a large font) the tiles reflow
+ * into rows of three instead of clipping "Upload" to "Uploa".
+ */
 @Composable
 private fun ActivityTileRow(
     selected: ActivityType,
     onSelect: (ActivityType) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup(),
-        horizontalArrangement = TileGap
-    ) {
-        ActivityType.entries.forEach { activity ->
-            ActivityTile(
-                activity = activity,
-                isSelected = activity == selected,
-                onClick = { onSelect(activity) },
-                modifier = Modifier.weight(1f)
-            )
+    val labelStyle = MaterialTheme.typography.labelMedium
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val widestLabel = remember(labelStyle, density) {
+        with(density) {
+            ActivityType.entries.maxOf {
+                measurer.measure(it.shortLabel, labelStyle, softWrap = false, maxLines = 1).size.width
+            }.toDp()
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val tileWidth = (maxWidth - TileGapSize * 4) / 5
+        val columns = if (widestLabel <= tileWidth - TilePadding * 2) 5 else 3
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(TileGapSize)
+        ) {
+            ActivityType.entries.chunked(columns).forEach { rowItems ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = TileGap) {
+                    rowItems.forEach { activity ->
+                        ActivityTile(
+                            activity = activity,
+                            isSelected = activity == selected,
+                            onClick = { onSelect(activity) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }
+
+private val TilePadding = KonekSpace.xs
 
 @Composable
 private fun ActivityTile(
@@ -209,7 +238,7 @@ private fun ActivityTile(
             )
             .semantics(mergeDescendants = true) { contentDescription = activity.label }
             .heightIn(min = 76.dp)
-            .padding(horizontal = KonekSpace.xs, vertical = KonekSpace.md),
+            .padding(horizontal = TilePadding, vertical = KonekSpace.md),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -225,6 +254,7 @@ private fun ActivityTile(
             style = MaterialTheme.typography.labelMedium,
             color = content,
             maxLines = 1,
+            softWrap = false,
             modifier = Modifier.clearAndSetSemantics { }
         )
     }
@@ -336,8 +366,8 @@ internal fun CheckCheckingContent(
             )
             Spacer(Modifier.height(KonekSpace.xs))
             Text(
-                text = "Sending 10 tiny requests · konting hintay lang",
-                style = MaterialTheme.typography.bodyMedium.tabular(),
+                text = "Sending 10 tiny requests. Konting hintay lang.",
+                style = MaterialTheme.typography.bodyMedium.tabular().balanced(),
                 color = KonekTheme.colors.muted,
                 textAlign = TextAlign.Center
             )

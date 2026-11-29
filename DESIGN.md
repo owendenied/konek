@@ -30,7 +30,7 @@ Helpers: `grade.tone()`, `grade.field()`, `grade.onField()`. Text on a field use
 
 ## Type (Plus Jakarta Sans, Material roles only)
 
-display (64/48/36, ExtraBold, tabular): score and dBm numerals · headlineLarge 30: verdict sentence · headlineMedium 26: tab screen titles · headlineSmall 22: metric values · title (19/16/14): sections and rows · body (16/14/12) · label (15/13/11): buttons, chips, captions. Never set a fontSize in a screen; pick a role. Numbers that update live use `.tabular()`.
+display (64/48/36, ExtraBold, tabular): score and dBm numerals · headlineLarge 30: verdict sentence · headlineMedium 26: tab screen titles · headlineSmall 22: metric values · title (19/16/14): sections and rows · body (16/14/12) · label (15/13/11): buttons, chips, captions. Never set a fontSize in a screen; pick a role. Numbers that update live use `.tabular()`. Display, headline and title roles break lines balanced (`LineBreak.Heading`); use `.balanced()` for short centered or supporting copy. Keep numbers with their units and metadata on separators with `metaLine()` / `glueNumbers()` (no-break spaces), so a wrap never reads "1240" / "ms". Long text wraps rather than truncating; only very long names in single rows get `maxLines` plus an ellipsis.
 
 ## Shape and space
 

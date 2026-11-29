@@ -1,6 +1,7 @@
 package app.konek.ui.screens.check
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,9 +16,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.konek.domain.NetworkSnapshot
@@ -29,6 +33,7 @@ import app.konek.ui.components.KoniMood
 import app.konek.ui.screens.formatGapSeconds
 import app.konek.ui.theme.KonekSpace
 import app.konek.ui.theme.KonekTheme
+import app.konek.ui.theme.keepTogether
 import app.konek.ui.theme.tabular
 
 private const val NO_DATA_FOOTNOTE = "No test requests were sent, so 0 KB of data was used."
@@ -170,22 +175,7 @@ internal fun CheckSwitchedContent(
         },
         extra = {
             KonekGroup {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(KonekSpace.lg),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(KonekSpace.md)
-                ) {
-                    SwitchEndpoint(label = "From", network = state.fromNet, ip = state.fromIp, modifier = Modifier.weight(1f))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = "switched to",
-                        tint = KonekTheme.colors.muted,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    SwitchEndpoint(label = "To", network = state.toNet, ip = state.toIp, modifier = Modifier.weight(1f))
-                }
+                SwitchEndpoints(state)
                 HorizontalDivider(color = KonekTheme.colors.outline, modifier = Modifier.padding(horizontal = KonekSpace.lg))
                 Row(
                     modifier = Modifier
@@ -199,21 +189,64 @@ internal fun CheckSwitchedContent(
                         color = KonekTheme.colors.muted
                     )
                     Spacer(Modifier.size(KonekSpace.sm))
+                    // "View switch log" below already says where this was saved.
                     Text(
-                        text = formatGapSeconds(state.gapSec),
+                        text = keepTogether(formatGapSeconds(state.gapSec)),
                         style = MaterialTheme.typography.titleSmall.tabular(),
                         color = KonekTheme.colors.ink,
                         modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "Saved to Switch Log",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = KonekTheme.colors.muted
                     )
                 }
             }
         }
     )
+}
+
+/**
+ * From -> To side by side when both IP addresses fit half the width; otherwise stacked, so an
+ * address like "192.168.100.254" is never split across two lines.
+ */
+@Composable
+private fun SwitchEndpoints(state: CheckState.Switched) {
+    val ipStyle = MaterialTheme.typography.bodySmall.tabular()
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val widestIp = remember(state.fromIp, state.toIp, ipStyle, density) {
+        with(density) {
+            maxOf(
+                measurer.measure(state.fromIp, ipStyle, softWrap = false, maxLines = 1).size.width,
+                measurer.measure(state.toIp, ipStyle, softWrap = false, maxLines = 1).size.width
+            ).toDp()
+        }
+    }
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .padding(KonekSpace.lg)
+    ) {
+        val arrow = 20.dp
+        val sideBySide = widestIp <= (maxWidth - arrow - KonekSpace.md * 2) / 2
+        if (sideBySide) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(KonekSpace.md)
+            ) {
+                SwitchEndpoint(label = "From", network = state.fromNet, ip = state.fromIp, modifier = Modifier.weight(1f))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = "switched to",
+                    tint = KonekTheme.colors.muted,
+                    modifier = Modifier.size(arrow)
+                )
+                SwitchEndpoint(label = "To", network = state.toNet, ip = state.toIp, modifier = Modifier.weight(1f))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(KonekSpace.md)) {
+                SwitchEndpoint(label = "From", network = state.fromNet, ip = state.fromIp)
+                SwitchEndpoint(label = "To", network = state.toNet, ip = state.toIp)
+            }
+        }
+    }
 }
 
 @Composable
@@ -225,15 +258,15 @@ private fun SwitchEndpoint(label: String, network: String, ip: String, modifier:
             text = network,
             style = MaterialTheme.typography.titleSmall,
             color = KonekTheme.colors.ink,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+        // An IP is the evidence here: never ellipsized (SwitchEndpoints stacks rather than squeeze it).
         Text(
             text = ip,
             style = MaterialTheme.typography.bodySmall.tabular(),
             color = KonekTheme.colors.muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 2
         )
     }
 }

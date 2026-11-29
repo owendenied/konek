@@ -10,6 +10,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,12 +56,14 @@ import app.konek.ui.components.KonekListRow
 import app.konek.ui.components.KonekPill
 import app.konek.ui.components.KonekPrimaryButton
 import app.konek.ui.components.KonekSecondaryButton
+import app.konek.ui.components.KonekTextButton
 import app.konek.ui.components.KoniAvatar
 import app.konek.ui.components.KoniMood
 import app.konek.ui.components.isReducedMotionEnabled
 import app.konek.ui.theme.KonekShape
 import app.konek.ui.theme.KonekSpace
 import app.konek.ui.theme.KonekTheme
+import app.konek.ui.theme.balanced
 import app.konek.ui.theme.tabular
 import kotlin.math.PI
 import kotlin.math.abs
@@ -141,63 +144,77 @@ fun HotAndColdScreen(
             KonekPill(text = "Uses no data", container = colors.surface)
         }
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
         ) {
-            Spacer(modifier = Modifier.height(KonekSpace.lg))
-            KoniAvatar(
-                mood = if (hasActiveSignal) KoniMood.HOT_COLD else KoniMood.NO_INTERNET,
-                size = 148.dp,
-                signalLevel = if (hasActiveSignal) hotColdState.normalizedSignalLevel else 0f
-            )
-            Spacer(modifier = Modifier.height(KonekSpace.lg))
-
-            if (hasActiveSignal) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = formatDbmNumber(hotColdState.currentDbm),
-                        style = MaterialTheme.typography.displayLarge.tabular(),
-                        color = colors.ink
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "dBm",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.muted,
-                        modifier = Modifier.padding(bottom = 10.dp)
+            // The live dBm reading is the point of this screen: on a short phone (or with a large
+            // font, or the save prompt open) Koni shrinks, then steps aside, so the number stays
+            // in view instead of scrolling away under the meter.
+            val koniSize = (maxHeight - ReadoutHeight).coerceIn(0.dp, 148.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                if (koniSize >= 72.dp) {
+                    Spacer(modifier = Modifier.height(KonekSpace.lg))
+                    KoniAvatar(
+                        mood = if (hasActiveSignal) KoniMood.HOT_COLD else KoniMood.NO_INTERNET,
+                        size = koniSize,
+                        signalLevel = if (hasActiveSignal) hotColdState.normalizedSignalLevel else 0f
                     )
                 }
-                Spacer(modifier = Modifier.height(KonekSpace.xs))
-            }
+                Spacer(modifier = Modifier.height(KonekSpace.lg))
 
-            Text(
-                text = if (hasActiveSignal) hotColdState.headline else "No active signal",
-                style = MaterialTheme.typography.headlineMedium,
-                color = colors.ink,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(KonekSpace.sm))
-            Text(
-                text = if (hasActiveSignal) {
-                    if (hotColdState.thermalLevel == ThermalLevel.HOT) {
-                        "Save it, or keep looking for a stronger spot."
-                    } else {
-                        "The screen warms up as the signal gets stronger."
+                if (hasActiveSignal) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = formatDbmNumber(hotColdState.currentDbm),
+                            style = MaterialTheme.typography.displayLarge.tabular(),
+                            color = colors.ink
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "dBm",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.muted,
+                            modifier = Modifier.padding(bottom = 10.dp)
+                        )
                     }
-                } else {
-                    "Connect to Wi-Fi or turn on mobile data so Konek can read your live signal."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.muted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = KonekSpace.lg)
-            )
-            Spacer(modifier = Modifier.height(KonekSpace.xl))
+                    Spacer(modifier = Modifier.height(KonekSpace.xs))
+                }
+
+                Text(
+                    text = if (hasActiveSignal) hotColdState.headline else "No active signal",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.ink,
+                    textAlign = TextAlign.Center
+                )
+                // The save prompt below already offers "save or keep looking"; no need to say it twice.
+                if (!promptVisible) {
+                    Spacer(modifier = Modifier.height(KonekSpace.sm))
+                    Text(
+                        text = if (hasActiveSignal) {
+                            if (hotColdState.thermalLevel == ThermalLevel.HOT) {
+                                "Save it, or keep looking for a stronger spot."
+                            } else {
+                                "The screen warms up as the signal gets stronger."
+                            }
+                        } else {
+                            "Connect to Wi-Fi or turn on mobile data so Konek can read your live signal."
+                        },
+                        style = MaterialTheme.typography.bodyMedium.balanced(),
+                        color = colors.muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = KonekSpace.lg)
+                    )
+                }
+                Spacer(modifier = Modifier.height(KonekSpace.xl))
+            }
         }
 
         if (!hasActiveSignal) {
@@ -304,13 +321,13 @@ private fun TrendChip(trend: SignalTrend) {
     val colors = KonekTheme.colors
     when (trend) {
         SignalTrend.STRONGER -> KonekPill(
-            text = "Getting stronger",
+            text = "Stronger",
             icon = Icons.AutoMirrored.Rounded.TrendingUp,
             container = colors.goodField,
             content = colors.onGoodField
         )
         SignalTrend.WEAKER -> KonekPill(
-            text = "Getting weaker",
+            text = "Weaker",
             icon = Icons.AutoMirrored.Rounded.TrendingDown,
             container = colors.poorField,
             content = colors.onPoorField
@@ -324,7 +341,11 @@ private fun TrendChip(trend: SignalTrend) {
     }
 }
 
-/** Docked inverse panel shown once the signal is HOT enough to be worth saving. */
+/**
+ * Docked inverse panel shown once the signal is HOT enough to be worth saving. The primary
+ * action spans the panel ("Check and save" was cut to "Check a…" sharing a row on a 360dp
+ * phone); "Keep looking" is the quiet way out underneath.
+ */
 @Composable
 private fun SavePromptPanel(onCheckAndSave: () -> Unit, onKeepLooking: () -> Unit) {
     val colors = KonekTheme.colors
@@ -334,7 +355,7 @@ private fun SavePromptPanel(onCheckAndSave: () -> Unit, onKeepLooking: () -> Uni
             .padding(top = KonekSpace.md)
             .clip(KonekShape.Group)
             .background(colors.inverse)
-            .padding(KonekSpace.lg)
+            .padding(start = KonekSpace.lg, end = KonekSpace.lg, top = KonekSpace.lg, bottom = KonekSpace.xs)
     ) {
         Text(
             text = "Ang lakas dito! Save this spot?",
@@ -343,31 +364,28 @@ private fun SavePromptPanel(onCheckAndSave: () -> Unit, onKeepLooking: () -> Uni
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = "Run a 5-second check, then save it to your spots.",
-            style = MaterialTheme.typography.bodyMedium,
+            text = "A 5-second check runs first.",
+            style = MaterialTheme.typography.bodyMedium.balanced(),
             color = colors.onInverse.copy(alpha = 0.75f)
         )
-        Spacer(modifier = Modifier.height(KonekSpace.lg))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(KonekSpace.sm)
-        ) {
-            KonekPrimaryButton(
-                text = "Check and save",
-                onClick = onCheckAndSave,
-                strongHaptic = true,
-                modifier = Modifier.weight(1f)
-            )
-            KonekSecondaryButton(
-                text = "Keep looking",
-                onClick = onKeepLooking,
-                containerColor = colors.onInverse.copy(alpha = 0.14f),
-                contentColor = colors.onInverse,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        Spacer(modifier = Modifier.height(KonekSpace.md))
+        KonekPrimaryButton(
+            text = "Check and save",
+            onClick = onCheckAndSave,
+            strongHaptic = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        KonekTextButton(
+            text = "Keep looking",
+            onClick = onKeepLooking,
+            color = colors.onInverse,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
     }
 }
+
+/** Room the readout needs under Koni: dBm number, two-line headline, hint and spacing. */
+private val ReadoutHeight = 300.dp
 
 /**
  * Cold-to-hot ramp interpolated in Oklch (lightness, chroma, hue) so the middle segments stay

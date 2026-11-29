@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,6 +63,7 @@ import app.konek.ui.components.isReducedMotionEnabled
 import app.konek.ui.theme.KonekShape
 import app.konek.ui.theme.KonekSpace
 import app.konek.ui.theme.KonekTheme
+import app.konek.ui.theme.balanced
 import kotlinx.coroutines.launch
 
 /**
@@ -224,41 +226,49 @@ private fun PageIndicator(
     }
 }
 
-/** Shared page frame: one Koni, headline, muted body, optional content below. */
+/**
+ * Shared page frame: one Koni, headline, muted body, optional content below. On a short
+ * screen (a 360 x 640dp phone, or a large font) Koni drops to [compactKoniSize] so the list
+ * under the text stays in view instead of hiding below the fold.
+ */
 @Composable
 private fun OnboardingPage(
     mood: KoniMood,
     koniSize: Dp,
     title: String,
     body: String,
+    compactKoniSize: Dp = koniSize,
     content: @Composable () -> Unit = {}
 ) {
     val colors = KonekTheme.colors
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = KonekSpace.sm),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        KoniAvatar(mood = mood, size = koniSize)
-        Spacer(modifier = Modifier.height(KonekSpace.xl))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineLarge,
-            color = colors.ink,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(KonekSpace.md))
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.muted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = KonekSpace.sm)
-        )
-        content()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val isShort = maxHeight < 560.dp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = KonekSpace.sm),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            KoniAvatar(mood = mood, size = if (isShort) compactKoniSize else koniSize)
+            Spacer(modifier = Modifier.height(if (isShort) KonekSpace.lg else KonekSpace.xl))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineLarge,
+                color = colors.ink,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(KonekSpace.md))
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyLarge.balanced(),
+                color = colors.muted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = KonekSpace.sm)
+            )
+            content()
+        }
     }
 }
 
@@ -267,6 +277,7 @@ private fun OnboardingWelcomePage() {
     OnboardingPage(
         mood = KoniMood.WAVE,
         koniSize = 200.dp,
+        compactKoniSize = 160.dp,
         title = "Hi, I’m Koni!",
         body = "I check if your Wi-Fi or mobile data is good enough for what you want to do, like an online quiz or a video call."
     )
@@ -277,8 +288,9 @@ private fun OnboardingHowItWorksPage() {
     OnboardingPage(
         mood = KoniMood.CHECKING,
         koniSize = 120.dp,
+        compactKoniSize = 72.dp,
         title = "How Konek works",
-        body = "Three fast steps before your quiz, call, or file upload, all in under 6 seconds."
+        body = "Three quick steps in under 6\u00A0seconds."
     ) {
         Spacer(modifier = Modifier.height(KonekSpace.xl))
         KonekStaggeredItem(index = 0) {
@@ -286,19 +298,19 @@ private fun OnboardingHowItWorksPage() {
                 StepRow(
                     icon = Icons.Rounded.TouchApp,
                     title = "Pick your activity",
-                    supporting = "Messaging, online quiz, video call, mobile games, or submitting a file.",
+                    supporting = "Chat, online quiz, video call, games, or a file upload.",
                     showDivider = true
                 )
                 StepRow(
                     icon = Icons.Rounded.Speed,
                     title = "Tiny 5-second test",
-                    supporting = "Lightweight checks under 20 KB measure latency, jitter, and drops.",
+                    supporting = "Under 20\u00A0KB. Measures latency, jitter, and drops.",
                     showDivider = true
                 )
                 StepRow(
                     icon = Icons.Rounded.BookmarkAdd,
                     title = "Save and find better spots",
-                    supporting = "Rank spots per building, or walk around with Hot and Cold using zero data.",
+                    supporting = "Rank spots per building, or walk with Hot and Cold. Uses no data.",
                     showDivider = false
                 )
             }
@@ -312,8 +324,9 @@ private fun OnboardingPermissionsPage() {
     OnboardingPage(
         mood = KoniMood.GOOD,
         koniSize = 120.dp,
+        compactKoniSize = 72.dp,
         title = "Before we start",
-        body = "Here’s what Konek reads. Nothing leaves your phone, and each check uses less than 20 KB."
+        body = "Nothing leaves your phone, and a check uses under 20\u00A0KB."
     ) {
         Spacer(modifier = Modifier.height(KonekSpace.xl))
         KonekStaggeredItem(index = 0) {

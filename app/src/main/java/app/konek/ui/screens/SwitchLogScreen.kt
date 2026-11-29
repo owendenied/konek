@@ -31,6 +31,7 @@ import app.konek.ui.components.KonekTopBar
 import app.konek.ui.components.KoniMood
 import app.konek.ui.theme.KonekSpace
 import app.konek.ui.theme.KonekTheme
+import app.konek.ui.theme.keepTogether
 import app.konek.ui.theme.tabular
 import java.util.Locale
 
@@ -117,23 +118,23 @@ fun SwitchLogScreen(
 private fun SwitchLogRow(log: SwitchLogEntity, showDivider: Boolean) {
     val colors = KonekTheme.colors
     val toMobile = !log.toNetwork.contains("wi", ignoreCase = true)
+    val badge = log.statusBadge?.takeIf { it.isNotBlank() }
+    // The arrow stays glued to the first address, so a wrapped line starts with the new IP.
+    // The status chip sits under the text: in the trailing slot it squeezed the title and IPs
+    // into "Wi-…" and "192.16" on a 360dp phone.
     KonekListRow(
         title = "${log.fromNetwork} → ${log.toNetwork}",
-        supporting = "${log.fromIp} → ${log.toIp}\n${log.timeLabel}",
+        supporting = "${log.fromIp}\u00A0→ ${log.toIp}\n${log.timeLabel}",
         leadingIcon = if (toMobile) Icons.Rounded.SignalCellularAlt else Icons.Rounded.Wifi,
-        showDivider = showDivider
+        showDivider = showDivider,
+        supportingMaxLines = 3,
+        below = badge?.let { { StatusChip(it) } }
     ) {
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = formatGapShort(log.gapSeconds),
-                style = MaterialTheme.typography.titleSmall.tabular(),
-                color = colors.ink
-            )
-            log.statusBadge?.takeIf { it.isNotBlank() }?.let { badge ->
-                Spacer(modifier = Modifier.height(KonekSpace.xs))
-                StatusChip(badge)
-            }
-        }
+        Text(
+            text = keepTogether(formatGapShort(log.gapSeconds)),
+            style = MaterialTheme.typography.titleSmall.tabular(),
+            color = colors.ink
+        )
     }
 }
 
@@ -149,7 +150,7 @@ private fun StatusChip(badge: String) {
         text = badge,
         container = container,
         content = content,
-        modifier = Modifier.height(24.dp)
+        compact = true
     )
 }
 

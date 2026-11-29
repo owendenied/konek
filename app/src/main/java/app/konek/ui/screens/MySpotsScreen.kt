@@ -79,6 +79,8 @@ import app.konek.ui.components.onField
 import app.konek.ui.theme.KonekShape
 import app.konek.ui.theme.KonekSpace
 import app.konek.ui.theme.KonekTheme
+import app.konek.ui.screens.check.forPhrase
+import app.konek.ui.theme.metaLine
 import app.konek.ui.theme.tabular
 
 /**
@@ -107,11 +109,8 @@ fun MySpotsScreen(
     var spotPendingInspect by remember { mutableStateOf<SavedSpotEntity?>(null) }
 
     val isEmpty = buildingsWithCounts.isEmpty()
-    val subtitle = when {
-        isEmpty -> "Save a spot after a check"
-        rankedSpots.size == 1 -> "1 spot in $selectedBuilding"
-        else -> "${rankedSpots.size} spots in $selectedBuilding"
-    }
+    // With spots saved, the selected building chip already shows its name and count.
+    val subtitle = if (isEmpty) "Save a spot after a check" else null
 
     Column(
         modifier = modifier
@@ -361,12 +360,16 @@ fun MySpotsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(KonekSpace.sm)) {
                     Text(
-                        text = "${spot.networkType}  ·  Score ${spot.score}/100  ·  $relativeTime",
+                        text = metaLine(spot.networkType, "Score ${spot.score}/100", relativeTime),
                         style = MaterialTheme.typography.titleSmall.tabular(),
                         color = colors.ink
                     )
                     Text(
-                        text = "Latency ${spot.latencyMs} ms  ·  Jitter ${spot.jitterMs} ms  ·  Failed ${spot.failedCount} of 10",
+                        text = metaLine(
+                            "Latency ${spot.latencyMs} ms",
+                            "Jitter ${spot.jitterMs} ms",
+                            "Failed ${spot.failedCount} of 10"
+                        ),
                         style = MaterialTheme.typography.bodyMedium.tabular(),
                         color = colors.muted
                     )
@@ -502,7 +505,7 @@ private fun FeaturedSpotField(
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = "${spot.networkType} · $relativeTimestamp",
+            text = metaLine(spot.networkType, relativeTimestamp),
             style = MaterialTheme.typography.bodyMedium.tabular(),
             color = onField.copy(alpha = 0.82f)
         )
@@ -528,7 +531,7 @@ private fun FeaturedSpotField(
                     color = onField
                 )
                 Text(
-                    text = "Best for ${activity.label.lowercase()}",
+                    text = "for ${activity.forPhrase}",
                     style = MaterialTheme.typography.bodySmall,
                     color = onField.copy(alpha = 0.82f)
                 )
@@ -575,14 +578,14 @@ private fun SpotRow(
                     text = spot.spotName,
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.ink,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${spot.networkType} · $relativeTimestamp",
+                    text = metaLine(spot.networkType, relativeTimestamp),
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     color = colors.muted,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

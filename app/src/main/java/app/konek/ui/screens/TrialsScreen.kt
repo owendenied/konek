@@ -119,7 +119,7 @@ fun TrialsScreen(
     ) {
         KonekTopBar(
             title = "Test lab",
-            subtitle = "Repeat checks to measure R1 and R2",
+            subtitle = "Repeat checks for R1 and R2",
             onBack = requestBack
         )
 
@@ -184,13 +184,13 @@ private fun TrialsIdle(onStart: (Int) -> Boolean) {
     KonekGroup {
         KonekListRow(
             title = "R1 · Result in 6 s or less",
-            supporting = "Time for one check to give a result",
+            supporting = "How long one check takes",
             leadingIcon = Icons.Rounded.Timer,
             showDivider = true
         )
         KonekListRow(
             title = "R2 · Uses 20 KB or less",
-            supporting = "Data sent and received by one check",
+            supporting = "Data one check sends and receives",
             leadingIcon = Icons.Rounded.DataUsage
         )
     }
@@ -204,7 +204,7 @@ private fun TrialsIdle(onStart: (Int) -> Boolean) {
         contentPadding = PaddingValues(0.dp)
     )
     Text(
-        text = "About ${count * APPROX_KB_PER_TRIAL}\u00A0KB and ${estimateMinutes(count)} in total.",
+        text = "About ${count * APPROX_KB_PER_TRIAL}\u00A0KB of data, ${estimateMinutes(count)} in total.",
         style = MaterialTheme.typography.bodySmall,
         color = colors.muted,
         modifier = Modifier.padding(top = KonekSpace.xs)
@@ -223,7 +223,7 @@ private fun TrialsIdle(onStart: (Int) -> Boolean) {
 private fun estimateMinutes(count: Int): String {
     val seconds = count * 6.5
     val minutes = kotlin.math.ceil(seconds / 60.0).toInt().coerceAtLeast(1)
-    return if (minutes == 1) "under a minute" else "about $minutes minutes"
+    return if (minutes == 1) "under a minute" else "$minutes\u00A0minutes"
 }
 
 // ---------- Running ----------
@@ -369,7 +369,7 @@ private fun doneHeadline(summary: TrialSummary): String {
         n == 0 -> "No trials finished."
         summary.r1PassCount == n && summary.r2PassCount == n ->
             if (n == 1) "The trial met both targets." else "All $n trials met both targets."
-        else -> "R1 met in ${summary.r1PassCount} of $n, R2 in ${summary.r2PassCount} of $n."
+        else -> "R1 met in ${summary.r1PassCount}\u00A0of\u00A0$n, R2 in ${summary.r2PassCount}\u00A0of\u00A0$n."
     }
 }
 
@@ -417,7 +417,9 @@ private fun VerdictField(
         Text(
             text = "$passed/$total",
             style = MaterialTheme.typography.displaySmall,
-            color = grade.onField()
+            color = grade.onField(),
+            maxLines = 1,
+            softWrap = false
         )
         Text(
             text = caption,
@@ -430,9 +432,13 @@ private fun VerdictField(
 // ---------- Shared table ----------
 
 private val IndexColumn = 36.dp
-private val MarkColumn = 44.dp
+private val MarkColumn = 40.dp
 
-/** Columnar table: # · Time · Data · Latency · R1 · R2, tabular numerals throughout. */
+/**
+ * Columnar table: # · Time · Data · Latency · R1 · R2, tabular numerals throughout. Units live
+ * in the header ("Latency" over "ms") so cells hold bare numbers and never ellipsize, even at
+ * 360dp with a large font.
+ */
 @Composable
 private fun TrialTable(rows: List<TrialRow>, pendingIndex: Int?) {
     val colors = KonekTheme.colors
@@ -445,11 +451,11 @@ private fun TrialTable(rows: List<TrialRow>, pendingIndex: Int?) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             HeaderCell("#", Modifier.width(IndexColumn))
-            HeaderCell("Time", Modifier.weight(1f))
-            HeaderCell("Data", Modifier.weight(1f))
-            HeaderCell("Latency", Modifier.weight(1f))
-            HeaderCell("R1", Modifier.width(MarkColumn), TextAlign.Center)
-            HeaderCell("R2", Modifier.width(MarkColumn), TextAlign.Center)
+            HeaderCell("Time", Modifier.weight(1f), unit = "s")
+            HeaderCell("Data", Modifier.weight(1f), unit = "KB")
+            HeaderCell("Latency", Modifier.weight(1f), unit = "ms")
+            HeaderCell("R1", Modifier.width(MarkColumn), align = TextAlign.Center)
+            HeaderCell("R2", Modifier.width(MarkColumn), align = TextAlign.Center)
         }
         HorizontalDivider(color = colors.outline)
         if (rows.isEmpty() && pendingIndex == null) {
@@ -498,10 +504,10 @@ private fun TrialTableRow(row: TrialRow) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         BodyCell("${row.index}", Modifier.width(IndexColumn), color = colors.muted)
-        BodyCell(String.format(Locale.US, "%.1f s", row.durationMs / 1000.0), Modifier.weight(1f))
+        BodyCell(String.format(Locale.US, "%.1f", row.durationMs / 1000.0), Modifier.weight(1f))
         if (ok) {
-            BodyCell(row.dataUsedKb?.let { String.format(Locale.US, "%.1f KB", it) } ?: "–", Modifier.weight(1f))
-            BodyCell(row.latencyMs?.let { "$it ms" } ?: "–", Modifier.weight(1f))
+            BodyCell(row.dataUsedKb?.let { String.format(Locale.US, "%.1f", it) } ?: "–", Modifier.weight(1f))
+            BodyCell(row.latencyMs?.toString() ?: "–", Modifier.weight(1f))
         } else {
             BodyCell(row.outcome.label, Modifier.weight(2f), color = colors.poor)
         }
@@ -510,13 +516,21 @@ private fun TrialTableRow(row: TrialRow) {
     }
 }
 
+/** Column name with its unit on a second line, so every header has the same two-line shape. */
 @Composable
-private fun HeaderCell(text: String, modifier: Modifier, align: TextAlign = TextAlign.Start) {
+private fun HeaderCell(
+    text: String,
+    modifier: Modifier,
+    unit: String? = null,
+    align: TextAlign = TextAlign.Start
+) {
     Text(
-        text = text,
+        text = if (unit != null) "$text\n$unit" else text,
         style = MaterialTheme.typography.labelSmall,
         color = KonekTheme.colors.muted,
         textAlign = align,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
     )
 }

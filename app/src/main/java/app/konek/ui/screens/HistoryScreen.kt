@@ -93,6 +93,9 @@ import app.konek.ui.components.tone
 import app.konek.ui.theme.KonekShape
 import app.konek.ui.theme.KonekSpace
 import app.konek.ui.theme.KonekTheme
+import app.konek.ui.theme.balanced
+import app.konek.ui.theme.glueNumbers
+import app.konek.ui.theme.metaLine
 import app.konek.ui.theme.tabular
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -282,7 +285,7 @@ fun HistoryScreen(
                 ) {
                     Text(
                         text = "Tap a check to delete it. Everything stays on your phone.",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.balanced(),
                         color = colors.muted,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = KonekSpace.gutter)
@@ -312,17 +315,13 @@ fun HistoryScreen(
     }
 }
 
+/** Two summary tiles; the check count already sits in the screen subtitle. */
 @Composable
 private fun SummaryTiles(summary: HistorySummary, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(KonekSpace.sm)
     ) {
-        KonekMetricTile(
-            label = "Checks",
-            value = summary.count.toString(),
-            modifier = Modifier.weight(1f)
-        )
         KonekMetricTile(
             label = "Avg score",
             value = summary.averageScore?.roundToInt()?.toString() ?: "–",
@@ -418,8 +417,8 @@ private fun ScoreTrendCard(bars: List<CheckRecordEntity>, modifier: Modifier = M
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                text = trendTakeaway(bars),
-                style = MaterialTheme.typography.bodyMedium,
+                text = glueNumbers(trendTakeaway(bars)),
+                style = MaterialTheme.typography.bodyMedium.balanced(),
                 color = colors.muted
             )
             if (bars.isNotEmpty()) {
@@ -592,13 +591,25 @@ private fun HistoryRow(
     val haptics = LocalHapticFeedback.current
     var menuOpen by remember { mutableStateOf(false) }
     val network = listOfNotNull(record.transport, record.networkDetail).joinToString(" ")
+    val hasScore = record.isSuccess && record.overallScore != null
 
     Box {
         KonekListRow(
-            title = "${record.pickedActivity.label} · $network",
+            // Breaks only at the " · " ("Submit a file ·" / "Mobile data 5G NSA"), never mid-name.
+            title = metaLine(record.pickedActivity.label, network),
             supporting = rowSupporting(record),
             leadingIcon = if (record.isTrial) Icons.Rounded.Science else record.pickedActivity.historyIcon(),
             showDivider = showDivider,
+            // A check without a result shows its outcome under the text, so a wide chip like
+            // "Network switched" never squeezes the title on a narrow phone.
+            below = if (hasScore) null else {
+                {
+                    GradeChip(
+                        grade = if (record.outcome == CheckOutcome.INTERRUPTED) ConnectionGrade.FAIR else ConnectionGrade.POOR,
+                        label = record.outcome.label
+                    )
+                }
+            },
             modifier = Modifier.combinedClickable(
                 onClickLabel = "Options",
                 onLongClickLabel = "Options",
@@ -609,7 +620,7 @@ private fun HistoryRow(
                 onClick = { menuOpen = true }
             )
         ) {
-            if (record.isSuccess && record.overallScore != null) {
+            if (hasScore) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = record.overallScore.toString(),
@@ -619,11 +630,6 @@ private fun HistoryRow(
                     val grade = record.pickedGrade ?: record.overallGrade
                     if (grade != null) GradeChip(grade = grade)
                 }
-            } else {
-                GradeChip(
-                    grade = if (record.outcome == CheckOutcome.INTERRUPTED) ConnectionGrade.FAIR else ConnectionGrade.POOR,
-                    label = record.outcome.label
-                )
             }
         }
         DropdownMenu(
@@ -657,7 +663,7 @@ private fun rowSupporting(record: CheckRecordEntity): String {
         record.dataUsedKb?.let { parts += String.format(Locale.US, "%.1f KB", it) }
     }
     parts += String.format(Locale.US, "%.1f s", record.durationMs / 1000.0)
-    return parts.joinToString(" · ")
+    return metaLine(*parts.toTypedArray())
 }
 
 private fun ActivityType.historyIcon(): ImageVector = when (this) {

@@ -47,9 +47,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.konek.data.buildResultShareIntent
 import app.konek.domain.ActivityType
@@ -74,6 +79,9 @@ import app.konek.ui.screens.icon
 import app.konek.ui.theme.KonekShape
 import app.konek.ui.theme.KonekSpace
 import app.konek.ui.theme.KonekTheme
+import app.konek.ui.theme.balanced
+import app.konek.ui.theme.keepTogether
+import app.konek.ui.theme.metaLine
 import app.konek.ui.theme.tabular
 import java.util.Locale
 
@@ -169,11 +177,9 @@ internal fun CheckResultContent(
                 modifier = Modifier.padding(top = KonekSpace.xs)
             )
             Text(
-                text = String.format(
-                    Locale.US,
-                    "Data used %.1f KB · Checked %s",
-                    metrics.dataUsedKb,
-                    evaluation.timestampLabel
+                text = metaLine(
+                    String.format(Locale.US, "Data used %.1f KB", metrics.dataUsedKb),
+                    "Checked ${evaluation.timestampLabel}"
                 ),
                 style = MaterialTheme.typography.labelMedium.tabular(),
                 color = KonekTheme.colors.muted,
@@ -279,61 +285,74 @@ private fun VerdictField(evaluation: CheckEvaluation, signalLevel: Float) {
         Spacer(Modifier.height(KonekSpace.sm))
         Text(
             text = verdictReasonLine(evaluation),
-            style = MaterialTheme.typography.bodyLarge.tabular(),
+            style = MaterialTheme.typography.bodyLarge.tabular().balanced(),
             color = onField
         )
         Spacer(Modifier.height(KonekSpace.lg))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = evaluation.overallScore.toString(),
-                        style = MaterialTheme.typography.displayLarge.tabular(),
-                        color = onField
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "/100 overall",
-                        style = MaterialTheme.typography.labelLarge.tabular(),
-                        color = onField,
-                        modifier = Modifier.padding(bottom = 10.dp)
-                    )
+        // Score with its "/100 overall" caption stacked beside it, Koni at the end. The stack
+        // is two short lines by design so it never wraps unpredictably on a narrow phone.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = evaluation.overallScore.toString(),
+                style = MaterialTheme.typography.displayLarge.tabular(),
+                color = onField,
+                maxLines = 1,
+                modifier = Modifier.semantics {
+                    contentDescription = "Overall score ${evaluation.overallScore} out of 100"
                 }
-                Spacer(Modifier.height(KonekSpace.sm))
-                Row(
-                    modifier = Modifier
-                        .clip(KonekShape.Pill)
-                        .background(onField.copy(alpha = 0.1f))
-                        .heightIn(min = 32.dp)
-                        .padding(horizontal = KonekSpace.md),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (snapshot.isMobileInUse && !snapshot.isWifiInUse) {
-                            Icons.Rounded.SignalCellularAlt
-                        } else {
-                            Icons.Rounded.Wifi
-                        },
-                        contentDescription = null,
-                        tint = onField,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = snapshot.transportLabel(),
-                        style = MaterialTheme.typography.labelMedium.tabular(),
-                        color = onField,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            )
             Spacer(Modifier.width(KonekSpace.sm))
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clearAndSetSemantics { }
+            ) {
+                Text(
+                    text = "/100",
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    color = onField,
+                    maxLines = 1
+                )
+                Text(
+                    text = "overall",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = onField,
+                    maxLines = 1
+                )
+            }
             KoniAvatar(
                 mood = koniMood,
-                size = 96.dp,
+                size = 88.dp,
                 signalLevel = signalLevel,
                 probeProgress = 100f
+            )
+        }
+        Spacer(Modifier.height(KonekSpace.xs))
+        Row(
+            modifier = Modifier
+                .clip(KonekShape.Pill)
+                .background(onField.copy(alpha = 0.1f))
+                .heightIn(min = 32.dp)
+                .padding(horizontal = KonekSpace.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (snapshot.isMobileInUse && !snapshot.isWifiInUse) {
+                    Icons.Rounded.SignalCellularAlt
+                } else {
+                    Icons.Rounded.Wifi
+                },
+                contentDescription = null,
+                tint = onField,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = snapshot.transportLabel(),
+                style = MaterialTheme.typography.labelMedium.tabular(),
+                color = onField,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -371,23 +390,26 @@ private fun ActivityGradeRow(
             }
             Spacer(Modifier.width(KonekSpace.md))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = activity.label,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = KonekTheme.colors.ink,
-                        maxLines = 1
-                    )
-                    if (activity.isEstimate) {
-                        Spacer(Modifier.width(KonekSpace.xs))
-                        Text(
-                            text = "(estimate)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = KonekTheme.colors.muted,
-                            maxLines = 1
-                        )
-                    }
-                }
+                // One text so "(estimate)" wraps under the name instead of being clipped.
+                val muted = KonekTheme.colors.muted
+                val bodySmall = MaterialTheme.typography.bodySmall
+                Text(
+                    text = buildAnnotatedString {
+                        append(keepTogether(activity.label))
+                        if (activity.isEstimate) {
+                            withStyle(
+                                SpanStyle(
+                                    color = muted,
+                                    fontSize = bodySmall.fontSize,
+                                    fontWeight = bodySmall.fontWeight
+                                )
+                            ) { append(" (estimate)") }
+                        }
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = KonekTheme.colors.ink,
+                    maxLines = 2
+                )
                 if (isPicked) {
                     Text(
                         text = "Your pick",

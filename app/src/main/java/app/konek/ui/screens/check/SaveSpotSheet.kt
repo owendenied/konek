@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.konek.domain.CheckEvaluation
 import app.konek.ui.components.GradeChip
@@ -46,6 +47,7 @@ import app.konek.ui.components.KonekTextButton
 import app.konek.ui.theme.KonekShape
 import app.konek.ui.theme.KonekSpace
 import app.konek.ui.theme.KonekTheme
+import app.konek.ui.theme.metaLine
 import app.konek.ui.theme.tabular
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -137,12 +139,15 @@ internal fun SaveSpotSheetContent(
         Spacer(Modifier.height(KonekSpace.sm))
         GradeChip(
             grade = evaluation.pickedGrade,
-            label = verdictSentence(evaluation.pickedActivity, evaluation.pickedGrade).substringBefore(",")
+            label = verdictSentence(evaluation.pickedActivity, evaluation.pickedGrade)
         )
         Spacer(Modifier.height(KonekSpace.xs))
         Text(
-            text = "Score ${evaluation.overallScore} · ${evaluation.networkSnapshot.transportLabel()} · " +
-                evaluation.timestampLabel,
+            text = metaLine(
+                "Score ${evaluation.overallScore}",
+                evaluation.networkSnapshot.transportLabel(),
+                evaluation.timestampLabel
+            ),
             style = MaterialTheme.typography.bodyMedium.tabular(),
             color = KonekTheme.colors.muted
         )
@@ -201,7 +206,7 @@ internal fun SaveSpotSheetContent(
         KonekTextField(
             value = spotName,
             onValueChange = { spotName = it },
-            placeholder = "e.g. Study desk, 2nd floor lobby",
+            placeholder = "e.g. 2nd floor study desk",
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -239,7 +244,14 @@ private fun KonekTextField(
     TextField(
         value = value,
         onValueChange = onValueChange,
-        placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyLarge) },
+        placeholder = {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
         singleLine = true,
         shape = KonekShape.Tile,
         textStyle = MaterialTheme.typography.bodyLarge,

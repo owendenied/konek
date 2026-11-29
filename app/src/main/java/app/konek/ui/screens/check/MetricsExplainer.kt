@@ -23,6 +23,8 @@ import app.konek.domain.CheckEvaluation
 import app.konek.ui.theme.KonekShape
 import app.konek.ui.theme.KonekSpace
 import app.konek.ui.theme.KonekTheme
+import app.konek.ui.theme.balanced
+import app.konek.ui.theme.keepTogether
 import app.konek.ui.theme.tabular
 import java.util.Locale
 
@@ -67,7 +69,7 @@ internal fun MetricsExplainerContent(
         Spacer(Modifier.height(KonekSpace.xs))
         Text(
             text = "Measured just now, and what counts as good for ${activity.forPhrase}.",
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.balanced(),
             color = KonekTheme.colors.muted
         )
         Spacer(Modifier.height(KonekSpace.md))
@@ -105,7 +107,11 @@ internal fun MetricsExplainerContent(
                 Spacer(Modifier.height(KonekSpace.sm))
                 ExplainerLine(label = "How Konek measures it", text = entry.how, emphasize = false)
                 Spacer(Modifier.height(KonekSpace.sm))
-                ExplainerLine(label = "For ${activity.forPhrase}", text = entry.goodFor, emphasize = true)
+                ExplainerLine(
+                    label = "For ${activity.forPhrase}",
+                    text = shortSentencesTogether(entry.goodFor),
+                    emphasize = true
+                )
             }
             if (index < entries.lastIndex) {
                 HorizontalDivider(
@@ -129,6 +135,13 @@ private fun ExplainerLine(label: String, text: String, emphasize: Boolean) {
     }
 }
 
+/**
+ * Keeps each short sentence on one line ("Good at 200 ms or less." / "Fair up to 380 ms.")
+ * so the threshold line breaks between sentences, not inside "or less".
+ */
+private fun shortSentencesTogether(text: String): String =
+    text.split(". ").joinToString(". ") { if (it.length <= 26) keepTogether(it) else it }
+
 private fun explainerEntries(evaluation: CheckEvaluation): List<ExplainerEntry> {
     val m = evaluation.metrics
     val activity = evaluation.pickedActivity
@@ -136,17 +149,17 @@ private fun explainerEntries(evaluation: CheckEvaluation): List<ExplainerEntry> 
     val dbm = snapshot.activeSignalDbm
 
     val latencyGood = when (activity) {
-        ActivityType.MESSAGING -> "Good at 250 ms or less. Fair up to 500 ms."
-        ActivityType.ONLINE_QUIZ -> "Good at 180 ms or less. Fair up to 350 ms."
-        ActivityType.VIDEO_CALL -> "Good at 150 ms or less. Fair up to 250 ms."
-        ActivityType.MOBILE_GAMES -> "Good at 60 ms or less. Fair up to 120 ms."
-        ActivityType.SUBMIT_FILE -> "Good at 200 ms or less. Fair up to 380 ms."
+        ActivityType.MESSAGING -> "Good at 250\u00A0ms or less. Fair up to 500\u00A0ms."
+        ActivityType.ONLINE_QUIZ -> "Good at 180\u00A0ms or less. Fair up to 350\u00A0ms."
+        ActivityType.VIDEO_CALL -> "Good at 150\u00A0ms or less. Fair up to 250\u00A0ms."
+        ActivityType.MOBILE_GAMES -> "Good at 60\u00A0ms or less. Fair up to 120\u00A0ms."
+        ActivityType.SUBMIT_FILE -> "Good at 200\u00A0ms or less. Fair up to 380\u00A0ms."
     }
     val jitterGood = when (activity) {
-        ActivityType.MESSAGING -> "Good at 80 ms or less. Fair has no jitter limit."
-        ActivityType.ONLINE_QUIZ -> "Good at 50 ms or less. Fair up to 100 ms."
-        ActivityType.VIDEO_CALL -> "Good at 40 ms or less. Fair up to 70 ms."
-        ActivityType.MOBILE_GAMES -> "Good at 15 ms or less. Fair up to 30 ms."
+        ActivityType.MESSAGING -> "Good at 80\u00A0ms or less. Fair has no jitter limit."
+        ActivityType.ONLINE_QUIZ -> "Good at 50\u00A0ms or less. Fair up to 100\u00A0ms."
+        ActivityType.VIDEO_CALL -> "Good at 40\u00A0ms or less. Fair up to 70\u00A0ms."
+        ActivityType.MOBILE_GAMES -> "Good at 15\u00A0ms or less. Fair up to 30\u00A0ms."
         ActivityType.SUBMIT_FILE -> "Not used for uploads. Steady speed matters less than finishing."
     }
     val lostGood = when (activity) {
@@ -157,7 +170,7 @@ private fun explainerEntries(evaluation: CheckEvaluation): List<ExplainerEntry> 
         ActivityType.SUBMIT_FILE -> "Good only with 0 lost. Fair with 1."
     }
     val signalGood = when (activity) {
-        ActivityType.SUBMIT_FILE -> "Good needs -70 dBm or stronger. It also counts toward the overall score."
+        ActivityType.SUBMIT_FILE -> "Good needs -70\u00A0dBm or stronger. It also counts toward the overall score."
         else -> "Not part of this grade, but weaker signal lowers the overall score."
     }
 
@@ -165,7 +178,7 @@ private fun explainerEntries(evaluation: CheckEvaluation): List<ExplainerEntry> 
         ExplainerEntry(
             topic = ExplainerTopic.LATENCY,
             name = "Latency",
-            value = "${m.latencyMs} ms",
+            value = "${m.latencyMs}\u00A0ms",
             what = "How long one request takes to reach Google and come back. Lower is faster.",
             how = "10 HTTPS requests to Google's generate_204 page. The first only warms up the " +
                 "connection and is left out; latency is the median of the rest.",
@@ -174,7 +187,7 @@ private fun explainerEntries(evaluation: CheckEvaluation): List<ExplainerEntry> 
         ExplainerEntry(
             topic = ExplainerTopic.JITTER,
             name = "Jitter",
-            value = "${m.jitterMs} ms",
+            value = "${m.jitterMs}\u00A0ms",
             what = "How much that time jumps around. High jitter makes calls choppy and games stutter.",
             how = "The average difference between back-to-back response times.",
             goodFor = jitterGood
@@ -182,7 +195,7 @@ private fun explainerEntries(evaluation: CheckEvaluation): List<ExplainerEntry> 
         ExplainerEntry(
             topic = ExplainerTopic.LOST,
             name = "Lost requests",
-            value = "${m.failedCount} of ${m.totalRequests}",
+            value = "${m.failedCount}\u00A0of\u00A0${m.totalRequests}",
             what = "Requests that never got an answer. Each one is a moment your app would freeze.",
             how = "Counted out of the 10 requests, within the 6-second check.",
             goodFor = lostGood
@@ -193,7 +206,7 @@ private fun explainerEntries(evaluation: CheckEvaluation): List<ExplainerEntry> 
             value = String.format(Locale.US, "%.1f KB", m.dataUsedKb),
             what = "How much of your load or Wi-Fi this check used.",
             how = "Android's TrafficStats counter for Konek only, read before and after the check.",
-            goodFor = "No grade. A check always stays under 20 KB."
+            goodFor = "No grade. A check always stays under 20\u00A0KB."
         ),
         ExplainerEntry(
             topic = ExplainerTopic.SIGNAL,
