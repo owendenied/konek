@@ -357,3 +357,19 @@ Build installed 06:40:56 (Konek 1.0, debug, includes all six fixes). Phone still
 Not retested on the device yet: fix 2 (dual SIM RSRP), fix 4 (saved spot time), fix 6 (tile tap during a trial run). Fix 3 (History header) is covered by a unit test and a snapshot.
 
 Phone state after the session: Wi-Fi on, mobile data on, airplane off, dark theme on, stay awake off, Quick Settings tile list unchanged.
+
+## User testing on 2026-11-30
+
+Done by hand on the same TECNO CN7c (Android 16) with the `app.konek` build.
+
+**T1 on mobile data (steps 5 to 7).** On mobile data (status bar showed 5G), a check was run and saved as spot "Study Desk" under building "Home". Spots ranked it for Online quiz at 53/100, Poor for online quiz. It appeared in Spots and in History. Pass. Screenshot: `screens/25_t1_spot_saved_on_mobile.png`.
+
+**T2 stopwatch cross-check.** On Wi-Fi, 3 normal checks timed by hand from tap to result: 3.86 s, 3.98 s and 3.53 s (mean 3.79 s). All under 6 s. Pass.
+
+**T5(a) Hot and Cold while walking.** Walking toward and away from the router, the dBm reading changed within about 3 s of moving. Pass. Screen recording: `media/t5a_hot_and_cold_walk.mp4`.
+
+**T7(c) Wi-Fi with no internet.** Joined a hotspot with no upstream data. Status pill "Wi-Fi, no internet". Tapping Check showed "Connected ka, pero walang internet" with tips and "No test requests were sent, so 0 KB of data was used." No score. Pass. Screenshot: `screens/24_t7c_wifi_no_internet.webp`.
+
+T8(b) "Maybe later" was already a Pass in the retest above.
+
+Moved out of the test plan: T5(c) (ranking at 1 m, 5 m and behind a wall, 10 walks) and T6 (Konek grades compared with real video calls and 5 MB uploads). They are listed as future work in the documentation: field validation of the activity grades and spot ranking against real calls, uploads and walking routes with more testers.
