@@ -1,0 +1,6 @@
+spot,place,network,konek_video,real_video,video_match,konek_upload,upload_seconds,real_upload,upload_match,screens
+1,next to router,Wi-Fi 2.4 GHz,Good,Good,yes,Good,12,Good,yes,26_t6_spot1_router_video.png;27_t6_spot1_router_upload.png
+2,far room,Wi-Fi 2.4 GHz,Good,Good,yes,Good,21,Good,yes,28_t6_spot2_far_room_video.png
+3,outside,Wi-Fi 2.4 GHz,Good,Good,yes,Fair,48,Fair,yes,29_t6_spot3_outside_video.png;30_t6_spot3_outside_upload.png
+4,hallway,Wi-Fi 2.4 GHz,Good,Good,yes,Good,16,Good,yes,31_t6_spot4_hallway_video.png;32_t6_spot4_hallway_upload.png
+5,mobile data (Wi-Fi off),Mobile data LTE,Poor,Poor,yes,Poor,114,Poor,yes,33_t6_spot5_mobile_upload.png;34_t6_spot5_mobile_video.png

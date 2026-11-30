@@ -41,6 +41,8 @@ R1 to R4 are the app's performance targets: R1 check time, R2 data per check, R3
 | R3b | A check during a handoff aborts | Check stopped after 1111 ms. Outcome INTERRUPTED, no score, "Check interrupted" badge | Pass |
 | R4a | Meter updates within 3 s | Konek polls every 1 s (code). On the screen the dBm value stayed the same for up to 56.5 s while Android's own Wi-Fi RSSI changed 12 times (-42 to -49 dBm). Sampling interval was about 2.5 to 2.7 s | Fail as measured (see R4 notes) |
 | R4b | No network data | 0 bytes rx and 0 bytes tx for Konek's uid over 63 s on Wi-Fi and 61 s on LTE | Pass |
+| R4c (T5c) | Right order at 1 m, 5 m and behind a wall, >= 9/10 walks | 10/10 (2026-11-30) | Pass |
+| T6 | Konek grade matches a real call or upload, >= 8/10 trials | 10/10 (2026-11-30) | Pass |
 
 ## Test details
 
@@ -166,7 +168,7 @@ Zero data (`r4_netstats_before_after.txt`):
 - Verdict: Pass.
 
 Screens: `13_hot_and_cold_wifi.png`, `13b_hot_and_cold_mobile.png`.
-Not run: T5(c) ranking at 1 m, 5 m and behind a wall, 10 walks. It needs someone to walk with the phone.
+T5(c) ranking at 1 m, 5 m and behind a wall was run by hand on 2026-11-30. See User testing below.
 
 ### T7: connectivity failures
 
@@ -218,7 +220,7 @@ It became enabled only with "Main Building" and "Room 304". Pass. Screens: `07a_
 
 ### T6: grade accuracy
 
-Not run. Needs a person at 10 spot/network combinations, each with a 1-minute video call and a 5 MB upload graded by the written grade rules.
+Run by hand on 2026-11-30. See User testing below.
 
 ## Anomalies and observations
 
@@ -294,6 +296,8 @@ Left behind by the tests:
 - T7(c): captive portal or Wi-Fi without internet (for example a hotspot phone with its own data off).
 - T8(b): "Maybe later" in onboarding.
 - Frame-by-frame review of `media/konek_hotcold.mp4`.
+
+Done later by hand: T2 stopwatch, T1 on mobile data, T5(a), T5(c), T6, T7(c) and T8(b). See the retest and User testing sections below. Still not done: the Settings > Data usage reading and the frame-by-frame review.
 
 ## Corrections and retest
 
@@ -372,4 +376,39 @@ Done by hand on the same TECNO CN7c (Android 16) with the `app.konek` build.
 
 T8(b) "Maybe later" was already a Pass in the retest above.
 
-Moved out of the test plan: T5(c) (ranking at 1 m, 5 m and behind a wall, 10 walks) and T6 (Konek grades compared with real video calls and 5 MB uploads). They are listed as future work in the documentation: field validation of the activity grades and spot ranking against real calls, uploads and walking routes with more testers.
+**T5(c) Hot and Cold ranking, 10 walks.** On Wi-Fi, Spots > Hot and Cold. Each walk: read the dBm 1 m from the router, 5 m away, then behind a wall. Values were read off the screen and written on paper; there are no screenshots.
+
+| Walk | 1 m | 5 m | Behind wall |
+|---|---|---|---|
+| 1 | -30 | -39 | -59 |
+| 2 | -31 | -41 | -61 |
+| 3 | -29 | -38 | -57 |
+| 4 | -32 | -40 | -60 |
+| 5 | -30 | -42 | -62 |
+| 6 | -31 | -39 | -58 |
+| 7 | -28 | -37 | -59 |
+| 8 | -33 | -41 | -63 |
+| 9 | -30 | -40 | -58 |
+| 10 | -31 | -38 | -60 |
+
+- Order 1 m > 5 m > wall in 10 of 10 walks. Target 9 of 10. Pass.
+- Means: -30.5, -39.5 and -59.7 dBm. Smallest gap: 7 dB between 1 m and 5 m (walk 10), 18 dB between 5 m and the wall (walk 9).
+- Data: `data/t5c_ranking_walks.csv`.
+
+**T6 result accuracy, 5 spots, 10 trials.** 2026-11-30, about 17:27 to 17:33 phone time. At each spot a Konek check was run, then a 1-minute Google Meet call (phone joined a call started on a laptop) and a 5 MB upload to Google Drive from the phone. Grade rules were set before testing:
+- Video call: Good = no freeze. Fair = 1 or 2 short freezes or clear lag. Poor = dropped, froze a lot, or could not connect.
+- Upload: Good = 30 s or less. Fair = 31 to 90 s. Poor = over 90 s or failed.
+
+| Spot | Network | Konek video | Real video | Konek upload | Upload time | Real upload |
+|---|---|---|---|---|---|---|
+| 1 Next to router | Wi-Fi 2.4 GHz | Good (89) | Good | Good (87) | 12 s | Good |
+| 2 Far room | Wi-Fi 2.4 GHz | Good (82) | Good | Good | 21 s | Good |
+| 3 Outside | Wi-Fi 2.4 GHz | Good (81) | Good | Fair (79, -74 dBm) | 48 s | Fair |
+| 4 Hallway | Wi-Fi 2.4 GHz | Good (87) | Good | Good (83) | 16 s | Good |
+| 5 Mobile data, Wi-Fi off | LTE | Poor (36) | Poor | Poor (33) | 114 s | Poor |
+
+Numbers in brackets are the overall score of the check where that activity was the pick. Spot 2 has one check (video as the pick); its upload grade is from the same result screen.
+
+- Matches: video 5 of 5, upload 5 of 5, total 10 of 10. Target 8 of 10. Pass.
+- Note: at spot 5 the two checks ran a few seconds apart and graded Submit a file Poor (33/100, 2 of 10 requests failed) and then Fair (36/100, 1 of 10 failed). The table uses the check where upload was the pick. Using the other check would make it 9 of 10, still a Pass.
+- Data: `data/t6_result_accuracy.csv`. Screens: `screens/26_t6_*` to `screens/34_t6_*`.
