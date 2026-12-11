@@ -48,7 +48,7 @@ class NetworkReader(context: Context) {
      * Captures a zero-data [NetworkSnapshot] of the active transport, standby interface, signal
      * strengths, internet capability, SSID, and IPv4 address.
      */
-    fun readSnapshot(): NetworkSnapshot {
+   fun readSnapshot(): NetworkSnapshot {
         val activeNetwork = connectivityManager.activeNetwork
         val activeCaps = activeNetwork?.let { connectivityManager.getNetworkCapabilities(it) }
         val activeLinkProps = activeNetwork?.let { connectivityManager.getLinkProperties(it) }
